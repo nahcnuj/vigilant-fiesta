@@ -14,11 +14,11 @@ updates:
         patterns:
           - "actions/*"
       conahcnuj:
-        # Dependabot compares updates at the precision of the current pin.
-        # Keep conahcnuj on a 3-part release tag (for example v2026.12.08) so
-        # minor/major releases such as 2026.12.x and 2027.x.x are proposed as
-        # well; a 4-part pin (for example v2026.11.16.4) makes Dependabot keep
-        # proposing 4-part patch tags instead.
+        # Dependabot looks for updates at the precision of the current pin.
+        # Keep the workflow pins on the full commit SHA of a 3-part release tag
+        # (for example v2026.12.08) so minor/major releases such as 2026.12.x
+        # and 2027.x.x are proposed as well; a 4-part pin (for example
+        # v2026.11.16.4) makes Dependabot keep proposing 4-part patch tags.
         # Leave update-types unset: the default already includes patch, minor
         # and major updates.
         patterns:
