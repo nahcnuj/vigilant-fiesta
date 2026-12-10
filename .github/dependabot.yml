@@ -19,7 +19,11 @@ updates:
         # (for example v2026.12.08) so minor/major releases such as 2026.12.x
         # and 2027.x.x are proposed as well; a 4-part pin (for example
         # v2026.11.16.4) makes Dependabot keep proposing 4-part patch tags.
-        # Leave update-types unset: the default already includes patch, minor
-        # and major updates.
+        # List every level explicitly so this group keeps proposing patch,
+        # minor and major updates even if Dependabot's default changes.
+        update-types:
+          - "patch"
+          - "minor"
+          - "major"
         patterns:
           - "conahcnuj/conahcnuj/.github/workflows/*"
