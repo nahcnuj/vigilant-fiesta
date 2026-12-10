@@ -14,5 +14,10 @@ updates:
         patterns:
           - "actions/*"
       conahcnuj:
+        # Dependabot prefers updates with the same number of version segments
+        # as the current pin. Keep conahcnuj on a 3-part release tag (for
+        # example v2026.12.08) so that minor/major releases such as 2026.12.x
+        # and 2027.x.x are also proposed; a 4-part pin (for example
+        # v2026.11.16.4) keeps Dependabot on 4-part patch tags instead.
         patterns:
           - "conahcnuj/conahcnuj/.github/workflows/*"
