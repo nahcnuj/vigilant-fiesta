@@ -21,6 +21,8 @@ permissions:
 jobs:
   auto-drive:
     name: Auto-drive issue
+    # Keep the conahcnuj pin on a 3-part release tag (for example v2026.12.08)
+    # so Dependabot also proposes minor/major updates (2026.12.x, 2027.x.x).
     uses: conahcnuj/conahcnuj/.github/workflows/issue-driver.yml@b3c58737e4323074c70cd134874a15531b2f5132
     with:
       number: ${{ github.event.pull_request.number || github.event.issue.number || (github.event.inputs.number && fromJSON(github.event.inputs.number)) }}
