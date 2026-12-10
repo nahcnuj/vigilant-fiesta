@@ -21,7 +21,10 @@ permissions:
 jobs:
   auto-drive:
     name: Auto-drive issue
-    uses: conahcnuj/conahcnuj/.github/workflows/issue-driver.yml@3158e4fe73dd8dfd60ee217cee2ac321f2aac4b0
+    # Keep this pin on the full SHA of a 3-part conahcnuj release tag (for
+    # example v2026.12.08) so Dependabot proposes minor/major updates such as
+    # 2026.12.x and 2027.x.x instead of only 4-part patch tags.
+    uses: conahcnuj/conahcnuj/.github/workflows/issue-driver.yml@b3c58737e4323074c70cd134874a15531b2f5132
     with:
       number: ${{ github.event.pull_request.number || github.event.issue.number || (github.event.inputs.number && fromJSON(github.event.inputs.number)) }}
       repository: ${{ github.repository }}
