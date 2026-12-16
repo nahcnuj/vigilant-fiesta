@@ -3,13 +3,17 @@
 // Lazy-load Playwright and child_process only when sys permission is granted.
 if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   const { chromium } = await import("playwright");
-  const { spawn } = await import("node:child_process");
 
-  async function assertTitleHasScore(page: any, expectScore: boolean): Promise<void> {
+  async function assertTitleHasScore(
+    page: any,
+    expectScore: boolean,
+  ): Promise<void> {
     const title = await page.title();
     const has = title.includes("Score");
     if (has !== expectScore) {
-      throw new Error(`document.title Score expected ${expectScore}, got: ${title}`);
+      throw new Error(
+        `document.title Score expected ${expectScore}, got: ${title}`,
+      );
     }
   }
 
@@ -18,7 +22,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   }
 
   function isBenignAdNoise(msg: string): boolean {
-    return /adsbygoogle|googlesyndication|pagead2|adservice|googleads|ERR_BLOCKED|Failed to load resource/i.test(msg);
+    return /adsbygoogle|googlesyndication|pagead2|adservice|googleads|ERR_BLOCKED|Failed to load resource/i
+      .test(msg);
   }
 
   async function waitForServer(url: string, attempts = 100): Promise<void> {
@@ -33,9 +38,14 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     throw new Error(`server not ready: ${url}`);
   }
 
-  function chromiumLaunchOptions(): { headless: boolean; args: string[]; executablePath?: string } {
+  function chromiumLaunchOptions(): {
+    headless: boolean;
+    args: string[];
+    executablePath?: string;
+  } {
     const args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
-    const fromEnv = Deno.env.get("CHROME_PATH") || Deno.env.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH");
+    const fromEnv = Deno.env.get("CHROME_PATH") ||
+      Deno.env.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH");
     if (fromEnv) return { headless: true, args, executablePath: fromEnv };
     return { headless: true, args };
   }
@@ -56,7 +66,14 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
 
   async function pressKey(page: any, key: string): Promise<void> {
     await page.evaluate((key: string) => {
-      globalThis.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
+      globalThis.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key,
+          code: key,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
     }, key);
   }
 
@@ -69,12 +86,35 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     if (!box) throw new Error("#game-container has no box");
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
-    await page.evaluate(({ x, y, dx, dy }: { x: number; y: number; dx: number; dy: number }) => {
-      const el = document.getElementById("game-container");
-      if (!el) return;
-      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: "touch", button: 0, pointerId: 1 }));
-      el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, clientX: x + dx, clientY: y + dy, pointerType: "touch", button: 0, pointerId: 1 }));
-    }, { x, y, dx, dy });
+    await page.evaluate(
+      ({ x, y, dx, dy }: { x: number; y: number; dx: number; dy: number }) => {
+        const el = document.getElementById("game-container");
+        if (!el) return;
+        el.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerType: "touch",
+            button: 0,
+            pointerId: 1,
+          }),
+        );
+        el.dispatchEvent(
+          new PointerEvent("pointerup", {
+            bubbles: true,
+            cancelable: true,
+            clientX: x + dx,
+            clientY: y + dy,
+            pointerType: "touch",
+            button: 0,
+            pointerId: 1,
+          }),
+        );
+      },
+      { x, y, dx, dy },
+    );
   }
 
   async function hardDropTouch(page: any): Promise<void> {
@@ -87,7 +127,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     await pressKey(page, "ArrowLeft");
     await pressKey(page, "ArrowDown");
     await pressKey(page, "ArrowUp");
-    await page.locator("#guide-overlay").waitFor({ state: "hidden", timeout: 5_000 });
+    await page.locator("#guide-overlay").waitFor({
+      state: "hidden",
+      timeout: 5_000,
+    });
   }
 
   async function completeGuideTouch(page: any): Promise<void> {
@@ -96,7 +139,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     await swipeTouch(page, -60, 0);
     await swipeTouch(page, 0, 0);
     await swipeTouch(page, 0, -100);
-    await page.locator("#guide-overlay").waitFor({ state: "hidden", timeout: 5_000 });
+    await page.locator("#guide-overlay").waitFor({
+      state: "hidden",
+      timeout: 5_000,
+    });
   }
 
   async function runPlaythrough(
@@ -107,7 +153,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   ): Promise<void> {
     await assertTitleHasScore(page, false);
     await page.locator("#btn-start").click({ timeout: 15_000 });
-    await page.waitForSelector("#screen-playing:not([hidden])", { timeout: 15_000 });
+    await page.waitForSelector("#screen-playing:not([hidden])", {
+      timeout: 15_000,
+    });
     await page.waitForSelector("#game-container canvas", { timeout: 30_000 });
     await assertTitleHasScore(page, false);
     await completeGuide(page);
@@ -118,20 +166,74 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       await sleep(50);
     }
     if (!(await page.locator("#result-overlay:not([hidden])").count())) {
-      throw new Error(`result overlay not shown; ${errors.join("; ") || "(no page errors)"}`);
+      throw new Error(
+        `result overlay not shown; ${errors.join("; ") || "(no page errors)"}`,
+      );
     }
     await page.waitForSelector("#game-container canvas", { timeout: 5_000 });
     await assertTitleHasScore(page, true);
-    if (await page.locator("#screen-playing[hidden]").count()) throw new Error("playing screen should stay visible on game over");
+    if (await page.locator("#screen-playing[hidden]").count()) {
+      throw new Error("playing screen should stay visible on game over");
+    }
     await assertTitleHasScore(page, true);
     const resultText = await page.locator("#result-score").innerText();
-    if (!/^Score:\s*\d+/.test(resultText)) throw new Error(`unexpected result score text: ${resultText}`);
+    if (!/^Score:\s*\d+/.test(resultText)) {
+      throw new Error(`unexpected result score text: ${resultText}`);
+    }
     if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
   }
 
-  async function withServer(port: number, fn: (origin: string, browser: any) => Promise<void>): Promise<void> {
+  function contentType(path: string): string {
+    const ext = path.split(".").pop()?.toLowerCase();
+    switch (ext) {
+      case "html":
+        return "text/html; charset=utf-8";
+      case "js":
+        return "text/javascript; charset=utf-8";
+      case "css":
+        return "text/css; charset=utf-8";
+      case "json":
+        return "application/json; charset=utf-8";
+      case "png":
+        return "image/png";
+      case "svg":
+        return "image/svg+xml";
+      case "ico":
+        return "image/x-icon";
+      case "webmanifest":
+        return "application/manifest+json";
+      case "woff2":
+        return "font/woff2";
+      default:
+        return "application/octet-stream";
+    }
+  }
+
+  async function withServer(
+    port: number,
+    fn: (origin: string, browser: any) => Promise<void>,
+  ): Promise<void> {
     const ORIGIN = `http://127.0.0.1:${port}`;
-    const server = spawn("python3", ["-m", "http.server", String(port), "--bind", "127.0.0.1"], { stdio: "ignore", cwd: Deno.cwd() });
+    const roots = [Deno.cwd(), `${Deno.cwd()}/public`];
+    const server = Deno.serve(
+      { port, hostname: "127.0.0.1", onListen() {} },
+      async (req: Request) => {
+        const url = new URL(req.url);
+        let pathname = decodeURIComponent(url.pathname);
+        if (pathname.endsWith("/")) pathname += "index.html";
+        for (const root of roots) {
+          try {
+            const file = await Deno.open(`${root}${pathname}`, { read: true });
+            return new Response(file.readable, {
+              headers: { "content-type": contentType(pathname) },
+            });
+          } catch {
+            // try next root
+          }
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    );
     let browser: any | undefined;
     try {
       await waitForServer(`${ORIGIN}/index.html`);
@@ -139,7 +241,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       await fn(ORIGIN, browser);
     } finally {
       if (browser) await browser.close();
-      server.kill("SIGTERM");
+      await server.shutdown();
     }
   }
 
@@ -151,15 +253,29 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       await withServer(4173, async (ORIGIN, browser) => {
         const page = await browser.newPage();
         const errors = attachErrorCollectors(page);
-        await page.goto(`${ORIGIN}/index.html?e2e=1`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
-        await runPlaythrough(page, hardDropKeyboard, completeGuideKeyboard, errors);
-        await page.waitForFunction(() => {
-          const b = document.getElementById("btn-retry");
-          return b instanceof HTMLButtonElement && !b.disabled;
-        }, undefined, { timeout: 5_000 });
+        await runPlaythrough(
+          page,
+          hardDropKeyboard,
+          completeGuideKeyboard,
+          errors,
+        );
+        await page.waitForFunction(
+          () => {
+            const b = document.getElementById("btn-retry");
+            return b instanceof HTMLButtonElement && !b.disabled;
+          },
+          undefined,
+          { timeout: 5_000 },
+        );
         await page.locator("#btn-retry").click({ timeout: 15_000 });
-        await page.waitForSelector("#screen-playing:not([hidden])", { timeout: 15_000 });
+        await page.waitForSelector("#screen-playing:not([hidden])", {
+          timeout: 15_000,
+        });
         await assertTitleHasScore(page, false);
       });
     },
@@ -171,10 +287,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     sanitizeOps: false,
     async fn() {
       await withServer(4174, async (ORIGIN, browser) => {
-        const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+        const context = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 390, height: 844 },
+        });
         const page = await context.newPage();
         const errors = attachErrorCollectors(page);
-        await page.goto(`${ORIGIN}/index.html?e2e=1`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await runPlaythrough(page, hardDropTouch, completeGuideTouch, errors);
         await context.close();
