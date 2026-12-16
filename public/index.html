@@ -158,7 +158,7 @@ twq('config','ov0j6');
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
     const debugMode = typeof location !== 'undefined' && new URLSearchParams(location.search).get('_ga_debug') === '1';
-    gtag('config', 'G-RMH8Q8RB96', debugMode ? { 'debug_mode': true } : {});
+    gtag('config', 'G-RMH8Q8RB96', Object.assign({ page_title: 'Mathch-Three' }, debugMode ? { debug_mode: true } : {}));
   </script>
 </body>
 </html>
