@@ -372,5 +372,5 @@ Deno.test("fetch-ranking.ts exposes only constants and functions", async () => {
     ),
     [],
   );
-  assertEquals(/^\s*export\s*\{/m.test(text), false);
+  assertEquals(/^\s*export\s*(\{|\*)/m.test(text), false);
 });
