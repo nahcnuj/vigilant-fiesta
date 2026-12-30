@@ -8,9 +8,26 @@ import {
   expectedLevelForScore,
   generateUuidV7,
   getOrCreatePlayerId,
+  validateGameOverEvent,
   validatePlayLog,
   validatePlayRecord,
 } from "./play-record.ts";
+
+const SAMPLE_PLAYER_ID = "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e";
+
+function sampleRecord(overrides: Partial<Parameters<typeof encodePlayLog>[0]> = {}) {
+  return {
+    version: 1,
+    playerId: SAMPLE_PLAYER_ID,
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+    ...overrides,
+  };
+}
 
 Deno.test("generateUuidV7 returns version 7 UUID", () => {
   const id = generateUuidV7(Date.UTC(2026, 11, 30, 0, 0, 0), () => 0.5);
@@ -195,16 +212,7 @@ Deno.test("encoded play log stays within GA4 event parameter limit", () => {
 });
 
 Deno.test("validatePlayLog rejects unknown player id via checksum", () => {
-  const rec = {
-    version: 1,
-    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
-    score: 42,
-    level: 2,
-    clearCount: 3,
-    clearSum: 42,
-    maxClear: 20,
-    ticks: 123,
-  };
+  const rec = sampleRecord();
   const log = encodePlayLog(rec);
   const result = validatePlayLog(log, {
     score: 42,
@@ -213,4 +221,81 @@ Deno.test("validatePlayLog rejects unknown player id via checksum", () => {
   });
   assertEquals(result.valid, false);
   assert(result.reasons.includes("checksum_mismatch"));
+});
+
+Deno.test("validatePlayRecord accepts a legitimate negative score", () => {
+  const rec = sampleRecord({
+    score: -4,
+    level: 0,
+    clearCount: 1,
+    clearSum: -4,
+    maxClear: -4,
+    ticks: 10,
+  });
+  assertEquals(validatePlayRecord(rec).valid, true);
+});
+
+Deno.test("validateGameOverEvent accepts GA4 string parameters", () => {
+  const rec = sampleRecord();
+  const log = encodePlayLog(rec);
+  const result = validateGameOverEvent({
+    score: "42",
+    player_id: rec.playerId,
+    play_log: log,
+    level: "2",
+  });
+  assertEquals(result.valid, true);
+  assertEquals(result.reasons, []);
+});
+
+Deno.test("validateGameOverEvent accepts numeric parameters without level", () => {
+  const rec = sampleRecord();
+  const result = validateGameOverEvent({
+    score: rec.score,
+    player_id: rec.playerId,
+    play_log: encodePlayLog(rec),
+  });
+  assertEquals(result.valid, true);
+});
+
+Deno.test("validateGameOverEvent rejects inflated score from GA4 dimensions", () => {
+  const rec = sampleRecord();
+  const result = validateGameOverEvent({
+    score: "999999",
+    player_id: rec.playerId,
+    play_log: encodePlayLog(rec),
+    level: "2",
+  });
+  assertEquals(result.valid, false);
+  assert(result.reasons.includes("checksum_mismatch"));
+  assert(result.reasons.includes("score_sum_mismatch"));
+});
+
+Deno.test("validateGameOverEvent rejects missing or malformed fields", () => {
+  const rec = sampleRecord();
+  const log = encodePlayLog(rec);
+  assertEquals(validateGameOverEvent(null).reasons, ["missing_event_params"]);
+  assertEquals(
+    validateGameOverEvent({ score: "abc", player_id: rec.playerId, play_log: log })
+      .reasons,
+    ["invalid_score"],
+  );
+  assertEquals(
+    validateGameOverEvent({ score: "42", play_log: log }).valid,
+    false,
+  );
+  assertEquals(
+    validateGameOverEvent({ score: "42", player_id: rec.playerId })
+      .reasons,
+    ["invalid_play_log"],
+  );
+  assertEquals(
+    validateGameOverEvent({
+      score: "42",
+      player_id: rec.playerId,
+      play_log: log,
+      level: "two",
+    }).reasons,
+    ["invalid_level"],
+  );
 });

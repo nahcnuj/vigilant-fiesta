@@ -22,7 +22,7 @@ export interface PlayRecord {
   clearCount: number;
   /** Sum of score deltas from clears; must equal score for a legit run. */
   clearSum: number;
-  /** Maximum single clear delta. */
+  /** Largest-magnitude single clear delta (signed; negative deltas reduce score). */
   maxClear: number;
   /** Number of automatic drop ticks consumed during play. */
   ticks: number;
@@ -224,6 +224,48 @@ export function validatePlayLog(
     decoded,
     expectedChecksum,
   };
+}
+
+/** Raw `game_over` event parameters as delivered by GA4 (dimensions are strings). */
+export interface GameOverEventParams {
+  score?: string | number | null;
+  player_id?: string | null;
+  play_log?: string | null;
+  level?: string | number | null;
+}
+
+/**
+ * Validate a GA4 `game_over` event's custom dimensions against the play log.
+ * Intended entry point for aggregation-time rejection (no aggregation here).
+ */
+export function validateGameOverEvent(
+  params: GameOverEventParams | null | undefined,
+): PlayLogValidation {
+  if (!params) return { valid: false, reasons: ["missing_event_params"] };
+
+  const rawScore = params.score;
+  const score = typeof rawScore === "number"
+    ? rawScore
+    : typeof rawScore === "string" && rawScore.trim() !== ""
+    ? Number(rawScore)
+    : NaN;
+  if (!Number.isFinite(score)) return { valid: false, reasons: ["invalid_score"] };
+
+  const playLog = typeof params.play_log === "string" ? params.play_log : "";
+  if (!playLog) return { valid: false, reasons: ["invalid_play_log"] };
+
+  let level: number | undefined;
+  const rawLevel = params.level;
+  if (rawLevel !== undefined && rawLevel !== null && rawLevel !== "") {
+    const parsed = typeof rawLevel === "number" ? rawLevel : Number(rawLevel);
+    if (!Number.isInteger(parsed)) {
+      return { valid: false, reasons: ["invalid_level"] };
+    }
+    level = parsed;
+  }
+
+  const playerId = typeof params.player_id === "string" ? params.player_id : "";
+  return validatePlayLog(playLog, { score, playerId, level });
 }
 
 function isUuidLike(value: string): boolean {

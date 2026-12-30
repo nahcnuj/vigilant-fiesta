@@ -72,6 +72,29 @@ ActionHandler = createGameController(game)
 
 `mixed` では記号だけのペアを生成しないため、どのペアからも数式を作れる。
 
+## GA4 スコア送信と整合確認
+
+ゲームオーバー時に `game_over` イベントへ以下のカスタムディメンジョンを送信する（`src/analytics.ts`, `src/main.ts`）。
+GA4 管理画面でイベントスコープのカスタムディメンジョンとして登録して利用する。`?e2e=1` では送信をスキップする。
+
+| パラメータ | 内容 |
+|------------|------|
+| `score` | 最終スコア |
+| `player_id` | UUIDv7（`localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
+| `play_log` | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内） |
+| `level` | 最終レベル（ログにも埋め込まれる） |
+
+`play_log` の形式:
+`v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>|k<checksum>`
+
+- `clearCount` / `clearSum`: `cleared` イベントの回数と `scoreDelta` 合算（正当なプレイでは `score` と一致）
+- `maxClear`: 絶対値最大の単回 `scoreDelta`（符号付き）
+- `ticks`: 自動落下 tick 数
+- `checksum`: `playerId`・`score`・`level` 等を含む正規文字列への FNV-1a 32bit チェックサム（hex 8桁）
+
+集計時の不正チェック（非厳密）は `src/play-record.ts` の `validateGameOverEvent(params)` を入口とする。
+GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
+
 ## テスト配置
 
 | 種類 | 置き場 | 対象 |
