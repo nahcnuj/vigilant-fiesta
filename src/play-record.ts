@@ -97,7 +97,8 @@ export function encodePlayLog(record: PlayRecord): string {
 }
 
 export function decodePlayLog(log: string): PlayLogSummary | null {
-  if (typeof log !== "string" || log.length === 0) return null;
+  // GA4 truncates string event parameters at 100 characters.
+  if (typeof log !== "string" || log.length === 0 || log.length > 100) return null;
   const parts = log.split("|");
   const map = new Map<string, string>();
   for (const part of parts) {

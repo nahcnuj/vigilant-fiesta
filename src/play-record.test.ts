@@ -211,6 +211,18 @@ Deno.test("encoded play log stays within GA4 event parameter limit", () => {
   assertEquals(validatePlayLog(log, { score: rec.score, playerId: rec.playerId, level: rec.level }).valid, true);
 });
 
+Deno.test("decodePlayLog rejects logs exceeding GA4 100-char parameter limit", () => {
+  const rec = sampleRecord();
+  const log = `${encodePlayLog(rec)}|pad${"0".repeat(100)}`;
+  assert(log.length > 100);
+  assertEquals(decodePlayLog(log), null);
+  assertEquals(
+    validatePlayLog(log, { score: rec.score, playerId: rec.playerId, level: rec.level })
+      .reasons,
+    ["invalid_play_log"],
+  );
+});
+
 Deno.test("validatePlayLog rejects unknown player id via checksum", () => {
   const rec = sampleRecord();
   const log = encodePlayLog(rec);
