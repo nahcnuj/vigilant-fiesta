@@ -307,7 +307,7 @@ function endPlay(): void {
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
-      score: finalScore.toNumber(),
+      score: finalScore,
       url: shareUrl,
       imageDataUrl: thumb,
     });

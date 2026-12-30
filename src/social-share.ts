@@ -2,10 +2,15 @@
  * Social sharing module for game results (Issue #46).
  */
 
+import type { Rational } from "./rational.ts";
+
 export const HASHTAG = "#MathchThree";
 
-export function buildShareText(score: number, url: string): string {
-  return `スコアは ${score.toFixed(2)} でした。 ${url} ${HASHTAG}`;
+export function buildShareText(score: number | Rational, url: string): string {
+  const decimal = typeof score === "number"
+    ? score.toFixed(2)
+    : score.toDecimalFixed();
+  return `スコアは ${decimal} でした。 ${url} ${HASHTAG}`;
 }
 
 export function dataUrlToFile(dataUrl: string | null, filename: string): File | null {
@@ -28,7 +33,7 @@ export function dataUrlToFile(dataUrl: string | null, filename: string): File | 
 }
 
 export interface ShareOptions {
-  score: number;
+  score: number | Rational;
   url: string;
   imageDataUrl?: string | null;
 }
