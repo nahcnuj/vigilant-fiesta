@@ -263,7 +263,8 @@ export function buildRanking(
     const isBetter = !prev ||
       record.score > prev.score ||
       (record.score === prev.score && (
-        (playedAt !== "" && (prev.playedAt === "" || playedAt < prev.playedAt)) ||
+        (playedAt !== "" &&
+          (prev.playedAt === "" || playedAt < prev.playedAt)) ||
         (playedAt === prev.playedAt && record.level > prev.level)
       ));
     if (isBetter) {

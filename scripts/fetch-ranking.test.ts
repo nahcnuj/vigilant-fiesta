@@ -195,7 +195,13 @@ Deno.test("buildRanking keeps the best valid score per player, sorted descending
   const p1 = playerIdAt(1);
   const p2 = playerIdAt(2);
   const p3 = playerIdAt(3);
-  const validRow = ga4Row(10, p1, expectedLevelForScore(10), "20261230", "202612301000");
+  const validRow = ga4Row(
+    10,
+    p1,
+    expectedLevelForScore(10),
+    "20261230",
+    "202612301000",
+  );
   const tampered = {
     dimensionValues: [
       validRow.dimensionValues[0],
@@ -234,8 +240,20 @@ Deno.test("buildRanking keeps the best valid score per player, sorted descending
       level: expectedLevelForScore(42.5),
       playedAt: "2026/12/30 11:00:00",
     },
-    { rank: 2, playerId: p1, score: 20, level: expectedLevelForScore(20), playedAt: "2026/12/30 12:00:00" },
-    { rank: 3, playerId: p3, score: 5, level: expectedLevelForScore(5), playedAt: "2026/12/30 13:00:00" },
+    {
+      rank: 2,
+      playerId: p1,
+      score: 20,
+      level: expectedLevelForScore(20),
+      playedAt: "2026/12/30 12:00:00",
+    },
+    {
+      rank: 3,
+      playerId: p3,
+      score: 5,
+      level: expectedLevelForScore(5),
+      playedAt: "2026/12/30 13:00:00",
+    },
   ]);
 });
 
@@ -275,7 +293,13 @@ Deno.test("buildWeeklyRankings keeps best score per player per week", () => {
   ];
   const weekly = buildWeeklyRankings(rows, windows);
   assertEquals(weekly[0].ranking, [
-    { rank: 1, playerId: p1, score: 30, level: expectedLevelForScore(30), playedAt: "2026/12/29 10:00:00" },
+    {
+      rank: 1,
+      playerId: p1,
+      score: 30,
+      level: expectedLevelForScore(30),
+      playedAt: "2026/12/29 10:00:00",
+    },
   ]);
   assertEquals(weekly[1].ranking, []);
   assertEquals(weekly[2].ranking, []);
@@ -307,7 +331,13 @@ Deno.test("buildRanking keeps earliest playedAt for same player's same best scor
   ];
   const ranking = buildRanking(rows);
   assertEquals(ranking, [
-    { rank: 1, playerId: p1, score: 50, level: expectedLevelForScore(50), playedAt: "2026/12/30 08:00:00" },
+    {
+      rank: 1,
+      playerId: p1,
+      score: 50,
+      level: expectedLevelForScore(50),
+      playedAt: "2026/12/30 08:00:00",
+    },
   ]);
 });
 
