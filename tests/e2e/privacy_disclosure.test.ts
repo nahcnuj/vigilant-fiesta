@@ -214,6 +214,15 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           throw new Error(`GA4 must be configured for ${GA_ID}`);
         }
 
+        const landmark = page.getByRole("contentinfo", {
+          name: "プライバシー情報",
+        });
+        if (!(await landmark.isVisible())) {
+          throw new Error(
+            "privacy disclosure must be exposed as a visible contentinfo landmark",
+          );
+        }
+
         const text = await assertFooterVisible(page, "title screen");
         for (
           const phrase of [
