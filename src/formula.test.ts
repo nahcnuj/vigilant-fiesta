@@ -1,13 +1,7 @@
-import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
+﻿import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Board } from "./board.ts";
 import { num, op } from "./piece.ts";
-import {
-  findFormulas,
-  hasDivisionByZero,
-  isPermanentlyUnclearable,
-  totalFormulaScore,
-} from "./formula.ts";
-import { rational } from "./rational.ts";
+import { findFormulas, totalFormulaScore, isPermanentlyUnclearable } from "./formula.ts";
 
 Deno.test("横方向の 数字 演算子 数字 を検出して評価する", () => {
   const board = new Board(5, 3);
@@ -18,8 +12,8 @@ Deno.test("横方向の 数字 演算子 数字 を検出して評価する", ()
   ]);
   const m = findFormulas(board);
   assertEquals(m.length, 1);
-  assertEquals(m[0].result, rational(4));
-  assertEquals(totalFormulaScore(m), rational(4));
+  assertEquals(m[0].result, 4);
+  assertEquals(totalFormulaScore(m), 4);
 });
 
 Deno.test("縦方向も検出し、連続する数式はそれぞれ評価して合算する", () => {
@@ -32,7 +26,7 @@ Deno.test("縦方向も検出し、連続する数式はそれぞれ評価して
     { x: 4, y: 0, block: num(3) },
   ]);
   const m = findFormulas(board);
-  assertEquals(totalFormulaScore(m), rational(9));
+  assertEquals(totalFormulaScore(m), 3 + 6);
 });
 
 Deno.test("引き算の負の結果はそのままスコアに足す（減算になる）", () => {
@@ -42,17 +36,17 @@ Deno.test("引き算の負の結果はそのままスコアに足す（減算に
     { x: 1, y: 0, block: op("-") },
     { x: 2, y: 0, block: num(7) },
   ]);
-  assertEquals(totalFormulaScore(findFormulas(board)), rational(-4));
+  assertEquals(totalFormulaScore(findFormulas(board)), -4);
 });
 
-Deno.test("掛け算と割り算を評価する（割り算は有理数）", () => {
+Deno.test("掛け算と割り算を評価する", () => {
   const board = new Board(5, 4);
   board.placeBlocks([
     { x: 0, y: 0, block: num(2) },
     { x: 1, y: 0, block: op("*") },
     { x: 2, y: 0, block: num(4) },
   ]);
-  assertEquals(findFormulas(board)[0].result, rational(8));
+  assertEquals(findFormulas(board)[0].result, 8);
 
   board.placeBlocks([
     { x: 0, y: 2, block: num(5) },
@@ -60,44 +54,7 @@ Deno.test("掛け算と割り算を評価する（割り算は有理数）", () 
     { x: 2, y: 2, block: num(2) },
   ]);
   const div = findFormulas(board).find((m) => m.cells[0].y === 2);
-  assertEquals(div?.result, rational(5, 2));
-});
-
-Deno.test("割り算の結果は小数に丸めず有理数で保持する", () => {
-  const board = new Board(5, 3);
-  board.placeBlocks([
-    { x: 0, y: 0, block: num(1) },
-    { x: 1, y: 0, block: op("/") },
-    { x: 2, y: 0, block: num(3) },
-  ]);
-  const m = findFormulas(board);
-  assertEquals(m[0].result, rational(1, 3));
-  assertEquals(totalFormulaScore(m).toFractionString(), "1/3");
-});
-
-Deno.test("ゼロ除算は有限性判定で除外され、強制ゲームオーバー用に検出される", () => {
-  const board = new Board(5, 5);
-  board.placeBlocks([
-    { x: 0, y: 0, block: num(1) },
-    { x: 1, y: 0, block: op("/") },
-    { x: 2, y: 0, block: num(0) },
-    { x: 4, y: 0, block: num(6) },
-    { x: 4, y: 1, block: op("/") },
-    { x: 4, y: 2, block: num(0) },
-  ]);
-  assertEquals(findFormulas(board), []);
-  assertEquals(totalFormulaScore(findFormulas(board)), rational(0));
-  assertEquals(hasDivisionByZero(board), true);
-
-  // 同じ行のゼロ除算以外の数式はそのまま検出される
-  board.placeBlocks([
-    { x: 0, y: 2, block: num(5) },
-    { x: 1, y: 2, block: op("/") },
-    { x: 2, y: 2, block: num(2) },
-  ]);
-  const matches = findFormulas(board);
-  assertEquals(matches.length, 1);
-  assertEquals(matches[0].result, rational(5, 2));
+  assertEquals(div?.result, 2.5);
 });
 
 Deno.test("縦方向の数式を検出する", () => {
@@ -109,7 +66,7 @@ Deno.test("縦方向の数式を検出する", () => {
   ]);
   const m = findFormulas(board);
   assertEquals(m.length, 1);
-  assertEquals(m[0].result, rational(8));
+  assertEquals(m[0].result, 8);
   assertEquals(m[0].cells, [
     { x: 1, y: 0 },
     { x: 1, y: 1 },

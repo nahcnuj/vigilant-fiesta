@@ -50,7 +50,7 @@ Deno.test("数式が揃うと消えスコアが増える", () => {
   // 強制 resolve: hardDrop の lock で formula 解決
   // すでに数式があるので、何かロックすれば resolveFormulas が走る
   game.hardDrop();
-  assertEquals(game.score.toNumber() >= 4, true);
+  assertEquals(game.score >= 4, true);
   // 1+3 のセルは消えている
   assertEquals(game.getCell(0, 9), null);
 });
@@ -66,7 +66,42 @@ Deno.test("割り算のスコアは有理数として加算される（浮動小
     { x: 2, y: 9, block: num(3) },
   ]);
   game.hardDrop();
-  assertEquals(game.score, rational(1, 3));
+  assertEquals(game.scoreRational, rational(1, 3));
+  assertEquals(game.score, 1 / 3);
+  assertEquals(typeof game.score, "number");
+});
+
+Deno.test("分数スコアの合算は浮動小数点誤差なく厳密に行われる", () => {
+  const game = new Game(8, 10, {
+    current: pair(num(9), num(9)),
+    next: pair(num(1), num(1)),
+  });
+  for (const y of [7, 8, 9]) {
+    game.seedBlocks([
+      { x: 0, y, block: num(1) },
+      { x: 1, y, block: op("/") },
+      { x: 2, y, block: num(3) },
+    ]);
+  }
+  game.hardDrop();
+  assertEquals(game.scoreRational, rational(1));
+  assertEquals(game.score, 1);
+});
+
+Deno.test("負のスコアも有理数として保持される", () => {
+  const game = new Game(8, 10, {
+    design: designForLevel(0),
+    current: pair(num(9), num(9)),
+    next: pair(num(1), num(1)),
+  });
+  game.seedBlocks([
+    { x: 0, y: 9, block: num(3) },
+    { x: 1, y: 9, block: op("-") },
+    { x: 2, y: 9, block: num(7) },
+  ]);
+  game.hardDrop();
+  assertEquals(game.scoreRational, rational(-4));
+  assertEquals(game.score, -4);
 });
 
 Deno.test("出現位置に置けないとゲームオーバー", () => {
@@ -160,7 +195,7 @@ Deno.test("スコア 250 ごとにレベルが上がる", () => {
     ]);
   }
   game.hardDrop();
-  assertEquals(game.score, rational(250));
+  assertEquals(game.score, 250);
   assertEquals(game.level, 4);
 });
 
@@ -191,21 +226,6 @@ Deno.test("設計がゼロ割を強制するとゲームオーバーになる", 
   ]);
   game.hardDrop();
   assert(game.isGameOver);
-});
-
-Deno.test("負の有理数スコアが保持される", () => {
-  const game = new Game(8, 10, {
-    design: designForLevel(0),
-    current: pair(num(9), num(9)),
-    next: pair(num(1), num(1)),
-  });
-  game.seedBlocks([
-    { x: 0, y: 9, block: num(3) },
-    { x: 1, y: 9, block: op("-") },
-    { x: 2, y: 9, block: num(7) },
-  ]);
-  game.hardDrop();
-  assertEquals(game.score, rational(-4));
 });
 
 Deno.test("コンストラクタで rng を渡せる", () => {

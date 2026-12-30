@@ -107,7 +107,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${game.score.toFractionString()}`;
+  scoreEl.textContent = `Score: ${game.scoreRational.toFractionString()}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -268,7 +268,8 @@ function makeTicker(): () => void {
 
 function endPlay(): void {
   audio.stopBgm();
-  const finalScore = game?.score ?? Rational.zero();
+  const finalScore = game?.score ?? 0;
+  const finalRational = game?.scoreRational ?? Rational.zero();
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -277,7 +278,7 @@ function endPlay(): void {
   }
   stopPlayLoop();
   sendGameOverEvent();
-  sendXEvent(finalScore.toNumber());
+  sendXEvent(finalScore);
   if (game && renderer) {
     renderer.render(game, []);
     updateHud();
@@ -293,8 +294,8 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  const scoreText = finalScore.toFractionString();
-  const scoreDecimal = finalScore.toDecimalFixed();
+  const scoreText = finalRational.toFractionString();
+  const scoreDecimal = finalRational.toDecimalFixed();
   resultScoreEl.replaceChildren();
   resultScoreEl.append("Score: ");
   const decimalEl = document.createElement("span");

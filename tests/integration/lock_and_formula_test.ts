@@ -27,7 +27,7 @@ Deno.test("integration: existing num-op-num clears on resolve after lock", () =>
     { x: 2, y: 9, block: num(3) },
   ]);
   game.hardDrop();
-  assertEquals(game.score.toNumber() >= 4, true);
+  assertEquals(game.score >= 4, true);
   assertEquals(game.getCell(0, 9), null);
   assertEquals(game.getCell(1, 9), null);
   assertEquals(game.getCell(2, 9), null);

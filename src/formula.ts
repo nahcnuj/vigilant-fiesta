@@ -4,7 +4,10 @@ import { Rational, rational } from "./rational.ts";
 
 export interface FormulaMatch {
   cells: { x: number; y: number }[];
-  result: Rational;
+  /** Numeric approximation of the result (for existing consumers). */
+  result: number;
+  /** Exact rational result (division is not rounded to floating point). */
+  rational: Rational;
 }
 
 function evalOp(a: Digit, op: Operator, b: Digit): Rational {
@@ -18,7 +21,7 @@ function evalOp(a: Digit, op: Operator, b: Digit): Rational {
     case "*":
       return A.mul(B);
     case "/":
-      // Division by zero yields a non-finite value, filtered by isFinite().
+      // Division by zero is non-finite and excluded by isFinite() below.
       return B.isZero() ? Rational.nonFinite() : A.div(B);
   }
 }
@@ -29,14 +32,6 @@ function isNum(c: Block | null): c is { kind: "num"; value: Digit } {
 
 function isOp(c: Block | null): c is { kind: "op"; value: Operator } {
   return c !== null && c.kind === "op";
-}
-
-function isDivisionByZeroTriple(
-  a: Block | null,
-  o: Block | null,
-  b: Block | null,
-): boolean {
-  return isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0;
 }
 
 type CellAt = (x: number, y: number) => Block | null;
@@ -65,7 +60,11 @@ function scanAxis(
       if (isNum(a) && isOp(o) && isNum(b)) {
         const result = evalOp(a.value, o.value, b.value);
         if (result.isFinite()) {
-          matches.push({ cells: [c0, c1, c2], result });
+          matches.push({
+            cells: [c0, c1, c2],
+            result: result.toNumber(),
+            rational: result,
+          });
         }
       }
     }
@@ -99,12 +98,17 @@ export function findFormulas(board: Board): FormulaMatch[] {
 export function hasDivisionByZero(board: Board): boolean {
   const grid = board.getGrid();
   const cellAt: CellAt = (x, y) => grid[y][x];
+  const isNum = (c: Block | null): c is { kind: "num"; value: Digit } =>
+    c !== null && c.kind === "num";
+  const isOp = (c: Block | null): c is { kind: "op"; value: Operator } =>
+    c !== null && c.kind === "op";
 
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x + 2 < board.width; x++) {
-      if (
-        isDivisionByZeroTriple(cellAt(x, y), cellAt(x + 1, y), cellAt(x + 2, y))
-      ) {
+      const a = cellAt(x, y);
+      const o = cellAt(x + 1, y);
+      const b = cellAt(x + 2, y);
+      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
         return true;
       }
     }
@@ -112,9 +116,10 @@ export function hasDivisionByZero(board: Board): boolean {
 
   for (let x = 0; x < board.width; x++) {
     for (let y = 0; y + 2 < board.height; y++) {
-      if (
-        isDivisionByZeroTriple(cellAt(x, y), cellAt(x, y + 1), cellAt(x, y + 2))
-      ) {
+      const a = cellAt(x, y);
+      const o = cellAt(x, y + 1);
+      const b = cellAt(x, y + 2);
+      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
         return true;
       }
     }
@@ -123,8 +128,13 @@ export function hasDivisionByZero(board: Board): boolean {
   return false;
 }
 
-export function totalFormulaScore(matches: FormulaMatch[]): Rational {
-  return matches.reduce((s, m) => s.add(m.result), Rational.zero());
+export function totalFormulaScore(matches: FormulaMatch[]): number {
+  return matches.reduce((s, m) => s + m.result, 0);
+}
+
+/** Exact rational sum of matched formulas, without floating-point rounding. */
+export function totalRationalScore(matches: FormulaMatch[]): Rational {
+  return matches.reduce((s, m) => s.add(m.rational), Rational.zero());
 }
 
 /**

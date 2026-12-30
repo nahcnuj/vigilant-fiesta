@@ -36,5 +36,5 @@ Deno.test("ゲームオーバー中は Action を無視する", () => {
     "hardDrop",
   ];
   for (const a of actions) handle(a);
-  assertEquals(game.score.toNumber(), 0);
+  assertEquals(game.score, 0);
 });
