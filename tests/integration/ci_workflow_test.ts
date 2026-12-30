@@ -57,3 +57,28 @@ Deno.test("auto-merge: dispatches ci.yml on main after confirmed merge", async (
     "must dispatch ci.yml against main",
   );
 });
+
+Deno.test("auto-merge: dispatches only for GITHUB_TOKEN merges that suppress push", async () => {
+  const wf = await readWorkflow("auto-merge.yml");
+  const job = wf.jobs["dispatch-pages"];
+  assert(job, "post-merge dispatch job must exist");
+  const runs = (job.steps ?? []).map((s) => s.run ?? "").join("\n");
+
+  // CI and Pages deploy must both run on main after a GITHUB_TOKEN merge.
+  assert(
+    runs.includes("gh workflow run ci.yml") &&
+      runs.includes("gh workflow run deploy-pages.yml"),
+    "must dispatch both ci.yml and deploy-pages.yml",
+  );
+
+  // Human or GitHub App merges already emit `push` and trigger `on: push` in
+  // both workflows; dispatching there too would run CI and Deploy Pages twice.
+  assert(
+    runs.includes("mergedBy"),
+    "must inspect mergedBy to distinguish GITHUB_TOKEN merges",
+  );
+  assert(
+    runs.includes("github-actions[bot]"),
+    "must dispatch only when mergedBy is github-actions[bot] (GITHUB_TOKEN)",
+  );
+});
