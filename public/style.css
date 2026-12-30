@@ -700,13 +700,19 @@ button:disabled {
   margin-left: 0.25em;
 }
 
-.privacy-note {
+#site-footer.privacy-note {
   margin: 0.75rem auto 0;
-  max-width: 22rem;
+  padding-top: 0.75rem;
+  max-width: 30rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 0.72rem;
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.6);
   text-align: center;
+}
+
+#site-footer.privacy-note p {
+  margin: 0;
 }
 
 .privacy-note a {
