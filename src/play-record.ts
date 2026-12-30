@@ -42,6 +42,8 @@ export interface RawPlayRecord {
 
 /** Private runtime brand; only `validatePlayRecord` can attach it. */
 const VALID_PLAY_RECORD: unique symbol = Symbol("validPlayRecord");
+/** Records created by `validatedPlayRecord`; prevents forging the brand via symbols. */
+const VALID_PLAY_RECORDS = new WeakSet<object>();
 
 /** A play record that has passed consistency validation; always valid. */
 export type PlayRecord = Readonly<RawPlayRecord> & {
@@ -53,9 +55,8 @@ function isPlayRecord(value: unknown): value is PlayRecord {
     typeof value === "object" &&
     value !== null &&
     Object.isFrozen(value) &&
-    Object.prototype.hasOwnProperty.call(value, VALID_PLAY_RECORD) &&
-    (value as { [VALID_PLAY_RECORD]?: unknown })[VALID_PLAY_RECORD] === true &&
-    validatePlayRecord(value as unknown as RawPlayRecord).valid
+    VALID_PLAY_RECORDS.has(value) &&
+    validatePlayRecord(value as RawPlayRecord).valid
   );
 }
 
@@ -79,7 +80,9 @@ function validatedPlayRecord(fields: RawPlayRecord): PlayRecord {
     configurable: false,
     writable: false,
   });
-  return Object.freeze(record);
+  Object.freeze(record);
+  VALID_PLAY_RECORDS.add(record);
+  return record;
 }
 
 export interface PlayLogSummary {
@@ -198,9 +201,21 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
   if (typeof record !== "object" || record === null) {
     return { valid: false, reasons: ["invalid_record"] };
   }
+  // Read every field once so getters cannot change values between checksum
+  // computation, consistency checks and branding.
+  const fields: RawPlayRecord = {
+    version: record.version,
+    playerId: record.playerId,
+    score: record.score,
+    level: record.level,
+    clearCount: record.clearCount,
+    clearSum: record.clearSum,
+    maxClear: record.maxClear,
+    ticks: record.ticks,
+  };
   const reasons: string[] = [];
-  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = record;
-  const expectedChecksum = checksumPlayRecord(record);
+  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = fields;
+  const expectedChecksum = checksumPlayRecord(fields);
 
   if (version !== PLAY_RECORD_VERSION) reasons.push("unsupported_version");
   if (typeof playerId !== "string" || !isUuidV7Like(playerId)) {
@@ -268,7 +283,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     valid: true,
     reasons: [],
     expectedChecksum,
-    record: validatedPlayRecord(record),
+    record: validatedPlayRecord(fields),
   };
 }
 

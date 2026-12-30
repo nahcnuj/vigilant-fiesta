@@ -240,6 +240,54 @@ Deno.test("encodePlayLog rejects tampered or unfrozen clones carrying a copied b
   );
 });
 
+Deno.test("validatePlayRecord snapshots fields so changing getters cannot produce an invalid PlayRecord", () => {
+  let scoreReads = 0;
+  const hostile = {
+    ...sampleRecord(),
+    get score() {
+      scoreReads += 1;
+      // First two reads (checksum + validation) are consistent; later reads are forged.
+      return scoreReads <= 2 ? 42 : 999999;
+    },
+  };
+  const result = validatePlayRecord(hostile);
+  assert(result.valid, result.reasons.join(", "));
+  assertEquals(result.record.score, 42);
+  assertEquals(validatePlayRecord(result.record).valid, true);
+  assertEquals(
+    validatePlayLog(encodePlayLog(result.record), {
+      score: result.record.score,
+      playerId: result.record.playerId,
+      level: result.record.level,
+    }).valid,
+    true,
+  );
+});
+
+Deno.test("encodePlayLog rejects forged frozen branded objects with extra properties or accessors", () => {
+  const rec = sampleRecord();
+  const brand = Object.getOwnPropertySymbols(rec)[0];
+  const extra = Object.freeze({
+    ...rec,
+    injected: true,
+    [brand]: true,
+  });
+  assertThrows(() => encodePlayLog(extra as unknown as PlayRecord), TypeError);
+
+  let reads = 0;
+  const accessor = Object.defineProperty(
+    { ...rec, [brand]: true },
+    "score",
+    {
+      get: () => (++reads === 1 ? 42 : 999999),
+      enumerable: true,
+      configurable: false,
+    },
+  );
+  Object.freeze(accessor);
+  assertThrows(() => encodePlayLog(accessor as unknown as PlayRecord), TypeError);
+});
+
 Deno.test("validatePlayRecord rejects maxClear inconsistent with a single clear", () => {
   const result = validatePlayRecord({
     version: PLAY_RECORD_VERSION,
