@@ -236,7 +236,7 @@ export function buildRunReportRequest(
 /**
  * Extract the best valid score per player and return the top entries.
  * Invalid or tampered rows are dropped via `validateGameOverEvent`.
- * Tie-break: score desc, level desc, playedAt asc (older first), playerId asc.
+ * Tie-break: score desc, playedAt asc (older first, same score), level desc, playerId asc.
  */
 export function buildRanking(
   rows: readonly Ga4Row[],
@@ -262,10 +262,10 @@ export function buildRanking(
     const prev = bestByPlayer.get(record.playerId);
     const isBetter = !prev ||
       record.score > prev.score ||
-      (record.score === prev.score && record.level > prev.level) ||
-      (record.score === prev.score && record.level === prev.level &&
-        playedAt !== "" &&
-        (prev.playedAt === "" || playedAt < prev.playedAt));
+      (record.score === prev.score && (
+        (playedAt !== "" && (prev.playedAt === "" || playedAt < prev.playedAt)) ||
+        (playedAt === prev.playedAt && record.level > prev.level)
+      ));
     if (isBetter) {
       bestByPlayer.set(record.playerId, {
         playerId: record.playerId,
