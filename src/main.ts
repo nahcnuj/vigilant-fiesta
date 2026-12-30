@@ -295,7 +295,15 @@ function endPlay(): void {
   const shareUrl = location.href;
   const scoreText = formatScore(finalScore);
   const scoreDecimal = formatScoreDecimal(finalScore);
-  resultScoreEl.innerHTML = `Score: <span class="score-fraction">${scoreText}</span> <span class="score-decimal">(${scoreDecimal})</span>`;
+  resultScoreEl.replaceChildren();
+  resultScoreEl.append("Score: ");
+  const fractionEl = document.createElement("span");
+  fractionEl.className = "score-fraction";
+  fractionEl.textContent = scoreText;
+  const decimalEl = document.createElement("span");
+  decimalEl.className = "score-decimal";
+  decimalEl.textContent = `(${scoreDecimal})`;
+  resultScoreEl.append(fractionEl, " ", decimalEl);
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {

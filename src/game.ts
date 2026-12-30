@@ -139,7 +139,7 @@ export class Game {
   }
 
   private refreshDesign(): void {
-    const next = designForScore(this.#score.toNumber());
+    const next = designForScore(this.scoreValue);
     if (next.level <= this.#design.level) return;
     this.#design = next;
     const prevLevel = this.#level;

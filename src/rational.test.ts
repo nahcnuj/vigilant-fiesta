@@ -36,3 +36,25 @@ Deno.test("isNegative / isZero", () => {
   assertEquals(rational(0, 2).isZero(), true);
   assertEquals(rational(1, 2).isNegative(), false);
 });
+
+Deno.test("arithmetic stays exact beyond Number.MAX_SAFE_INTEGER", () => {
+  const p = 9_007_199_254_740_993n; // 2^53 + 1
+  const sum = rational(1n, p).add(rational(1n, p + 2n));
+  const expectedN = 2n * (p + 1n);
+  const expectedD = p * (p + 2n);
+  assertEquals(sum.n, expectedN);
+  assertEquals(sum.d, expectedD);
+  assertEquals(sum.toFractionString(), `${expectedN}/${expectedD}`);
+  assertEquals(sum.sub(rational(1n, p)).toFractionString(), `1/${p + 2n}`);
+});
+
+Deno.test("toDecimalFixed rounds exact rationals without floating point", () => {
+  assertEquals(rational(0).toDecimalFixed(2), "0.00");
+  assertEquals(rational(1, 3).toDecimalFixed(2), "0.33");
+  assertEquals(rational(2, 3).toDecimalFixed(2), "0.67");
+  assertEquals(rational(1, 200).toDecimalFixed(2), "0.01");
+  assertEquals(rational(-1, 3).toDecimalFixed(2), "-0.33");
+  assertEquals(rational(999, 1000).toDecimalFixed(2), "1.00");
+  assertEquals(rational(1, 8).toDecimalFixed(4), "0.1250");
+  assertEquals(rational(5, 2).toDecimalFixed(2), "2.50");
+});
