@@ -7,6 +7,7 @@
  */
 
 import { levelForScore } from "./level-design.ts";
+import { v7 as uuidv7 } from "npm:uuid@11.1.0";
 
 export const PLAY_RECORD_VERSION = 1;
 
@@ -280,30 +281,25 @@ export function expectedLevelForScore(score: number): number {
   return levelForScore(score);
 }
 
-/** Generate a UUIDv7 string. Uses crypto.getRandomValues when available. */
-export function generateUuidV7(nowMs: number = Date.now(), rng?: () => number): string {
-  const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto !== "undefined" && globalThis.crypto.getRandomValues && !rng) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    const random = rng ?? Math.random;
-    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(random() * 256);
+/** Generate a real UUIDv7 string (RFC 9562) via npm:uuid.
+ * `rng` (when given) is a float in [0,1) used for the 16 random bytes. */
+export function generateUuidV7(
+  nowMs: number = Date.now(),
+  rng?: () => number,
+): string {
+  const options: { msecs?: number; rng?: () => Uint8Array } = {
+    msecs: Math.max(0, Math.floor(nowMs)),
+  };
+  if (rng) {
+    options.rng = () => {
+      const bytes = new Uint8Array(16);
+      for (let i = 0; i < 16; i++) {
+        bytes[i] = Math.max(0, Math.min(255, Math.floor(rng() * 256)));
+      }
+      return bytes;
+    };
   }
-
-  // timestamp (48-bit big-endian)
-  let ts = Math.max(0, Math.floor(nowMs));
-  for (let i = 5; i >= 0; i--) {
-    bytes[i] = ts % 256;
-    ts = Math.floor(ts / 256);
-  }
-
-  // version 7
-  bytes[6] = (bytes[6] & 0x0f) | 0x70;
-  // variant RFC 4122
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return uuidv7(options);
 }
 
 const PLAYER_ID_STORAGE_KEY = "ochimono:player-id";

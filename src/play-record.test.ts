@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertMatch } from "https://deno.land/std@0.203.0/testing/asserts.ts";
+import { sendGameOverEvent } from "./analytics.ts";
 import {
   PLAY_RECORD_VERSION,
   PlayRecordBuilder,
@@ -13,7 +14,7 @@ import {
   validatePlayRecord,
 } from "./play-record.ts";
 
-const SAMPLE_PLAYER_ID = "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e";
+const SAMPLE_PLAYER_ID = generateUuidV7();
 
 function sampleRecord(overrides: Partial<Parameters<typeof encodePlayLog>[0]> = {}) {
   return {
@@ -310,4 +311,80 @@ Deno.test("validateGameOverEvent rejects missing or malformed fields", () => {
     }).reasons,
     ["invalid_level"],
   );
+});
+
+function withGameOverGtag(fn: () => void): unknown[][] {
+  const g = globalThis as unknown as { location?: unknown; gtag?: unknown };
+  const prevLoc = g.location;
+  const prevGtag = g.gtag;
+  const calls: unknown[][] = [];
+  Object.defineProperty(globalThis, "location", {
+    value: { search: "" },
+    configurable: true,
+    writable: true,
+  });
+  (globalThis as unknown as { gtag: (...a: unknown[]) => void }).gtag = (
+    ...args: unknown[]
+  ) => {
+    calls.push(args);
+  };
+  try {
+    fn();
+  } finally {
+    Object.defineProperty(globalThis, "location", {
+      value: prevLoc,
+      configurable: true,
+      writable: true,
+    });
+    (globalThis as unknown as { gtag?: unknown }).gtag = prevGtag;
+  }
+  return calls;
+}
+
+function legitimateCases(): Array<{ score: number; clearCount: number; ticks: number }> {
+  return [
+    { score: 0, clearCount: 0, ticks: 0 },
+    { score: 42, clearCount: 1, ticks: 5 },
+    { score: -4, clearCount: 1, ticks: 12 },
+    { score: 123.5, clearCount: 2, ticks: 3 },
+    { score: 250, clearCount: 3, ticks: 1 },
+    { score: 0, clearCount: 2, ticks: 7 },
+    { score: -0.5, clearCount: 1, ticks: 0 },
+    { score: 5000, clearCount: 1, ticks: 0 },
+    { score: 100000, clearCount: 1, ticks: 0 },
+    { score: 0, clearCount: 0, ticks: 999 },
+  ];
+}
+
+Deno.test("any legitimate play log can be sent to GA4 and pass validation", () => {
+  for (const c of legitimateCases()) {
+    const record = {
+      version: PLAY_RECORD_VERSION,
+      playerId: SAMPLE_PLAYER_ID,
+      score: c.score,
+      level: expectedLevelForScore(c.score),
+      clearCount: c.clearCount,
+      clearSum: c.score,
+      maxClear: c.clearCount > 0 ? Math.abs(c.score) : 0,
+      ticks: c.ticks,
+    };
+    const validation = validatePlayRecord(record);
+    assertEquals(validation.valid, true, validation.reasons.join(", "));
+    const log = encodePlayLog(record);
+    assert(log.length <= 100, `play log too long: ${log.length}`);
+    const calls = withGameOverGtag(() =>
+      sendGameOverEvent({
+        score: record.score,
+        playerId: record.playerId,
+        playLog: log,
+      })
+    );
+    assertEquals(calls.length, 1);
+    const params = calls[0][2] as Parameters<typeof validateGameOverEvent>[0];
+    for (const value of Object.values(params ?? {})) {
+      assertEquals(typeof value, "string");
+    }
+    const result = validateGameOverEvent(params);
+    assertEquals(result.valid, true, result.reasons.join(", "));
+  }
 });
