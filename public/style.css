@@ -19,6 +19,8 @@ body {
   margin: 0 auto;
   width: min(100%, 40rem);
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 #site-header {
@@ -701,13 +703,22 @@ button:disabled {
 }
 
 #site-footer.privacy-note {
-  margin: 0.75rem auto 0;
-  padding-top: 0.75rem;
-  max-width: 30rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  font-size: 0.72rem;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.6);
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  width: 100%;
+  margin: 0 auto 0.5rem;
+  padding: 0.5rem 0.75rem;
+  max-width: 40rem;
+  background: rgba(15, 20, 25, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.72);
   text-align: center;
 }
 
@@ -716,12 +727,17 @@ button:disabled {
 }
 
 .consent-controls {
-  margin-top: 0.65rem;
+  margin-top: 0.35rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+}
+
+.consent-controls p {
+  margin: 0;
+  text-align: center;
 }
 
 .consent-controls [hidden] {
@@ -729,8 +745,8 @@ button:disabled {
 }
 
 .consent-controls button {
-  font-size: 0.78rem;
-  padding: 0.4rem 1rem;
+  font-size: 0.72rem;
+  padding: 0.3rem 0.85rem;
   border-radius: 8px;
 }
 
