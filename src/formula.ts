@@ -31,6 +31,14 @@ function isOp(c: Block | null): c is { kind: "op"; value: Operator } {
   return c !== null && c.kind === "op";
 }
 
+function isDivisionByZeroTriple(
+  a: Block | null,
+  o: Block | null,
+  b: Block | null,
+): boolean {
+  return isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0;
+}
+
 type CellAt = (x: number, y: number) => Block | null;
 
 /** Scan one axis of triples: digit · op · digit. */
@@ -56,7 +64,7 @@ function scanAxis(
       const b = cellAt(c2.x, c2.y);
       if (isNum(a) && isOp(o) && isNum(b)) {
         // Skip division by zero in normal evaluation; it is a forced game-over case.
-        if (o.value === "/" && b.value === 0) continue;
+        if (isDivisionByZeroTriple(a, o, b)) continue;
         const result = evalOp(a.value, o.value, b.value);
         matches.push({ cells: [c0, c1, c2], result });
       }
@@ -91,17 +99,10 @@ export function findFormulas(board: Board): FormulaMatch[] {
 export function hasDivisionByZero(board: Board): boolean {
   const grid = board.getGrid();
   const cellAt: CellAt = (x, y) => grid[y][x];
-  const isNum = (c: Block | null): c is { kind: "num"; value: Digit } =>
-    c !== null && c.kind === "num";
-  const isOp = (c: Block | null): c is { kind: "op"; value: Operator } =>
-    c !== null && c.kind === "op";
 
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x + 2 < board.width; x++) {
-      const a = cellAt(x, y);
-      const o = cellAt(x + 1, y);
-      const b = cellAt(x + 2, y);
-      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
+      if (isDivisionByZeroTriple(cellAt(x, y), cellAt(x + 1, y), cellAt(x + 2, y))) {
         return true;
       }
     }
@@ -109,10 +110,7 @@ export function hasDivisionByZero(board: Board): boolean {
 
   for (let x = 0; x < board.width; x++) {
     for (let y = 0; y + 2 < board.height; y++) {
-      const a = cellAt(x, y);
-      const o = cellAt(x, y + 1);
-      const b = cellAt(x, y + 2);
-      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
+      if (isDivisionByZeroTriple(cellAt(x, y), cellAt(x, y + 1), cellAt(x, y + 2))) {
         return true;
       }
     }
