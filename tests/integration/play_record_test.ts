@@ -35,6 +35,7 @@ Deno.test("integration: real play events produce a consistent play log", () => {
     score: game.score,
     level: game.level,
   });
+  assert(record);
   const log = encodePlayLog(record);
   const result = validatePlayLog(log, {
     score: game.score,
@@ -65,6 +66,7 @@ Deno.test("integration: inflated score is rejected", () => {
     score: game.score,
     level: game.level,
   });
+  assert(record);
   const log = encodePlayLog(record);
   const result = validatePlayLog(log, {
     score: game.score + 100000,
@@ -112,6 +114,7 @@ Deno.test("integration: GA4 game_over dimensions pass validation for real play",
       score: game.score,
       level: game.level,
     });
+    assert(record);
     sendGameOverEvent({
       score: record.score,
       playerId: record.playerId,

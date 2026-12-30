@@ -12,13 +12,22 @@ import {
   validateGameOverEvent,
   validatePlayLog,
   validatePlayRecord,
+  type PlayRecord,
+  type RawPlayRecord,
 } from "./play-record.ts";
 
 const SAMPLE_PLAYER_ID = generateUuidV7();
 
-function sampleRecord(overrides: Partial<Parameters<typeof encodePlayLog>[0]> = {}) {
-  return {
-    version: 1,
+function mustRecord(raw: RawPlayRecord): PlayRecord {
+  const result = validatePlayRecord(raw);
+  assert(result.valid, result.reasons.join(", "));
+  assert(result.record);
+  return result.record;
+}
+
+function sampleRecord(overrides: Partial<RawPlayRecord> = {}): PlayRecord {
+  return mustRecord({
+    version: PLAY_RECORD_VERSION,
     playerId: SAMPLE_PLAYER_ID,
     score: 42,
     level: 2,
@@ -27,11 +36,11 @@ function sampleRecord(overrides: Partial<Parameters<typeof encodePlayLog>[0]> = 
     maxClear: 20,
     ticks: 123,
     ...overrides,
-  };
+  });
 }
 
 Deno.test("generateUuidV7 returns version 7 UUID", () => {
-  const id = generateUuidV7(Date.UTC(2026, 11, 30, 0, 0, 0), () => 0.5);
+  const id = generateUuidV7(Date.UTC(2026, 11, 30, 0, 0, 0));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
@@ -44,7 +53,7 @@ Deno.test("SAMPLE_PLAYER_ID is a real UUIDv7", () => {
 
 Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
   const now = Date.UTC(2026, 11, 30, 12, 34, 56);
-  const id = generateUuidV7(now, () => 0.1);
+  const id = generateUuidV7(now);
   const hex = id.replace(/-/g, "").slice(0, 12);
   assertEquals(parseInt(hex, 16), now);
 });
@@ -65,7 +74,7 @@ Deno.test("getOrCreatePlayerId reuses stored id", () => {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
-  const id = getOrCreatePlayerId(storage, 0, () => 0);
+  const id = getOrCreatePlayerId(storage, 0);
   assertEquals(id, SAMPLE_PLAYER_ID);
 });
 
@@ -75,7 +84,7 @@ Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
-  const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1), () => 0.2);
+  const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assertEquals(store.get("ochimono:player-id"), id);
 });
@@ -87,6 +96,7 @@ Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {
   b.recordClear(10);
   b.recordClear(-4);
   const rec = b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: 6, level: 1 });
+  assert(rec);
   assertEquals(rec.version, PLAY_RECORD_VERSION);
   assertEquals(rec.score, 6);
   assertEquals(rec.level, 1);
@@ -96,17 +106,15 @@ Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {
   assertEquals(rec.ticks, 2);
 });
 
+Deno.test("PlayRecordBuilder snapshot rejects inconsistent state", () => {
+  const b = new PlayRecordBuilder();
+  b.recordClear(10);
+  assertEquals(b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: 99, level: 1 }), null);
+  assertEquals(b.snapshot({ playerId: "not-a-uuid", score: 10, level: 1 }), null);
+});
+
 Deno.test("encode/decode play log round trip", () => {
-  const rec = {
-    version: 1,
-    playerId: SAMPLE_PLAYER_ID,
-    score: 42,
-    level: 2,
-    clearCount: 3,
-    clearSum: 42,
-    maxClear: 20,
-    ticks: 123,
-  };
+  const rec = sampleRecord();
   const log = encodePlayLog(rec);
   const decoded = decodePlayLog(log);
   assert(decoded);
@@ -120,19 +128,18 @@ Deno.test("encode/decode play log round trip", () => {
 });
 
 Deno.test("validatePlayRecord accepts consistent record", () => {
-  const rec = {
-    version: 1,
-    playerId: SAMPLE_PLAYER_ID,
+  const rec = sampleRecord({
     score: 25,
     level: 2,
     clearCount: 2,
     clearSum: 25,
     maxClear: 20,
     ticks: 50,
-  };
+  });
   const result = validatePlayRecord(rec);
   assertEquals(result.valid, true);
   assertEquals(result.reasons, []);
+  assertEquals(result.record, rec);
 });
 
 Deno.test("validatePlayRecord rejects score/sum mismatch", () => {
@@ -148,20 +155,12 @@ Deno.test("validatePlayRecord rejects score/sum mismatch", () => {
   };
   const result = validatePlayRecord(rec);
   assertEquals(result.valid, false);
+  assertEquals(result.record, undefined);
   assert(result.reasons.includes("score_sum_mismatch"));
 });
 
 Deno.test("validatePlayLog rejects tampered checksum/score", () => {
-  const rec = {
-    version: 1,
-    playerId: SAMPLE_PLAYER_ID,
-    score: 42,
-    level: 2,
-    clearCount: 3,
-    clearSum: 42,
-    maxClear: 20,
-    ticks: 123,
-  };
+  const rec = sampleRecord();
   const log = encodePlayLog(rec);
   const tampered = log.replace("|s42|", "|s999|");
   const result = validatePlayLog(tampered, {
@@ -174,16 +173,7 @@ Deno.test("validatePlayLog rejects tampered checksum/score", () => {
 });
 
 Deno.test("validatePlayLog accepts matching score and log", () => {
-  const rec = {
-    version: 1,
-    playerId: SAMPLE_PLAYER_ID,
-    score: 42,
-    level: 2,
-    clearCount: 3,
-    clearSum: 42,
-    maxClear: 20,
-    ticks: 123,
-  };
+  const rec = sampleRecord();
   const log = encodePlayLog(rec);
   const result = validatePlayLog(log, {
     score: 42,
@@ -191,6 +181,7 @@ Deno.test("validatePlayLog accepts matching score and log", () => {
     level: 2,
   });
   assertEquals(result.valid, true);
+  assertEquals(result.record, rec);
 });
 
 Deno.test("expectedLevelForScore matches known thresholds", () => {
@@ -208,22 +199,21 @@ Deno.test("PlayRecordBuilder handles decimal score deltas from division", () => 
   b.recordClear(2.5);
   b.recordClear(-0.3);
   const rec = b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: 2.2, level: 1 });
+  assert(rec);
   assertEquals(rec.clearSum, 2.2);
   assertEquals(rec.maxClear, 2.5);
   assertEquals(validatePlayRecord(rec).valid, true);
 });
 
 Deno.test("encoded play log stays within GA4 event parameter limit", () => {
-  const rec = {
-    version: 1,
-    playerId: SAMPLE_PLAYER_ID,
+  const rec = sampleRecord({
     score: 1234567.8,
     level: 99,
     clearCount: 99999,
     clearSum: 1234567.8,
     maxClear: 98765.4,
     ticks: 9999999,
-  };
+  });
   const log = encodePlayLog(rec);
   assert(log.length <= 100, `play log too long: ${log.length}`);
   assertEquals(validatePlayLog(log, { score: rec.score, playerId: rec.playerId, level: rec.level }).valid, true);
@@ -276,6 +266,7 @@ Deno.test("validateGameOverEvent accepts GA4 string parameters", () => {
   });
   assertEquals(result.valid, true);
   assertEquals(result.reasons, []);
+  assertEquals(result.record, rec);
 });
 
 Deno.test("validateGameOverEvent accepts numeric parameters without level", () => {
@@ -358,51 +349,34 @@ function withGameOverGtag(fn: () => void): unknown[][] {
   return calls;
 }
 
-/** Deterministic PRNG (mulberry32) so generated fuzz cases are reproducible. */
-function createRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
-  };
-}
-
-/** Generate a legitimate play record from random clear/tick sequences. */
-function generateLegitimateRecord(rng: () => number): ReturnType<PlayRecordBuilder["snapshot"]> {
+/** Generate a legitimate play record from random clear/tick sequences (fuzz). */
+function generateLegitimateRecord(): PlayRecord {
   const builder = new PlayRecordBuilder();
-  const clearCount = rng() < 0.1 ? 0 : 1 + Math.floor(rng() * 30);
+  const clearCount = Math.random() < 0.1 ? 0 : 1 + Math.floor(Math.random() * 30);
+  let score = 0;
   for (let i = 0; i < clearCount; i++) {
     // Tenth-precision score deltas in [-10000.0, +9999.9].
-    builder.recordClear((Math.floor(rng() * 200000) - 100000) / 10);
+    const delta = (Math.floor(Math.random() * 200000) - 100000) / 10;
+    builder.recordClear(delta);
+    score = Math.round((score + delta) * 10) / 10;
   }
-  const ticks = Math.floor(rng() * 300);
+  const ticks = Math.floor(Math.random() * 300);
   for (let i = 0; i < ticks; i++) builder.recordTick();
 
-  const nowMs = Date.UTC(2026, 0, 1) + Math.floor(rng() * 365 * 24 * 3600 * 1000);
-  const playerId = generateUuidV7(nowMs, rng);
-  const score = builder.snapshot({ playerId, score: 0, level: 0 }).clearSum;
-  return builder.snapshot({
+  const nowMs = Date.UTC(2026, 0, 1) + Math.floor(Math.random() * 365 * 24 * 3600 * 1000);
+  const playerId = generateUuidV7(nowMs);
+  const record = builder.snapshot({
     playerId,
     score,
     level: expectedLevelForScore(score),
   });
-}
-
-/** Generate N reproducible but varied legitimate play records (fuzz cases). */
-function* generateLegitimateCases(count: number, seed: number) {
-  const rng = createRng(seed);
-  for (let i = 0; i < count; i++) {
-    yield generateLegitimateRecord(rng);
-  }
+  assert(record);
+  return record;
 }
 
 Deno.test("any generated legitimate play log can be sent to GA4 and pass validation", () => {
-  for (const record of generateLegitimateCases(200, 0x130c4a7e)) {
-    const validation = validatePlayRecord(record);
-    assertEquals(validation.valid, true, validation.reasons.join(", "));
+  for (let i = 0; i < 200; i++) {
+    const record = generateLegitimateRecord();
     const log = encodePlayLog(record);
     assert(log.length <= 100, `play log too long: ${log.length}`);
     assertEquals(

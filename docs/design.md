@@ -95,6 +95,7 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 
 集計時の不正チェック（非厳密）は `src/play-record.ts` の `validateGameOverEvent(params)` を入口とする。
 GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
+`PlayRecord` は検証を通過した値のみに付与されるブランド型であり、`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
 ## テスト配置
 
