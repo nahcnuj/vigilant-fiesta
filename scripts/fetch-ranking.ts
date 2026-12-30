@@ -11,14 +11,21 @@ import { validateGameOverEvent } from "../src/play-record.ts";
 
 // Split host name to avoid automatic URL rewriting in issue/tool text.
 export const GA4_API_HOST = "analyticsdata." + "googleapis.com";
-export const REPORT_START_DATE = "30daysAgo";
-export const REPORT_END_DATE = "today";
+/** Timezone used for Sunday-start week boundaries and displayed start/end. */
+export const REPORT_TIMEZONE = "Asia/Tokyo";
+/** Sunday-start week (0 = Sunday). */
+export const WEEK_START_DAY = 0;
+/** Number of recent weeks to include, with the current week first. */
+export const WEEK_COUNT = 4;
 export const REPORT_PAGE_PATH_PREFIX = "/vigilant-fiesta";
 export const REPORT_PAGE_LIMIT = 10_000;
 /** GA4 Data API maximum offset/limit for runReport. */
 export const MAX_REPORT_ROWS = 250_000;
 export const RANKING_SIZE = 50;
 export const DEFAULT_OUTPUT_PATH = "public/ranking.json";
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface Ga4DimensionValue {
   /** Omitted by proto3 JSON when the dimension value is an empty string. */
@@ -41,13 +48,29 @@ interface DimensionFilterExpression {
   };
 }
 
+interface DateRange {
+  startDate: string;
+  endDate: string;
+}
+
 interface RunReportRequest {
-  dateRanges: { startDate: string; endDate: string }[];
+  dateRanges: DateRange[];
   dimensions: { name: string }[];
   metrics: { name: string }[];
   dimensionFilter: { andGroup: { expressions: DimensionFilterExpression[] } };
   limit: number;
   offset: number;
+}
+
+interface WeekWindow {
+  /** Inclusive start datetime in JST for display (`YYYY/MM/DD HH:mm:ss`). */
+  start: string;
+  /** Inclusive end datetime in JST for display (`YYYY/MM/DD HH:mm:ss`). */
+  end: string;
+  /** Inclusive start date (`YYYY-MM-DD`) for GA4 query / row bucketing. */
+  startDate: string;
+  /** Inclusive end date (`YYYY-MM-DD`) for GA4 query / row bucketing. */
+  endDate: string;
 }
 
 interface RankingEntry {
@@ -57,9 +80,16 @@ interface RankingEntry {
   level: number;
 }
 
+interface RankingWeek {
+  start: string;
+  end: string;
+  ranking: RankingEntry[];
+}
+
 interface RankingFile {
   updatedAt: string;
-  ranking: RankingEntry[];
+  timezone: string;
+  weeks: RankingWeek[];
 }
 
 interface FetchGa4RowsOptions {
@@ -67,6 +97,7 @@ interface FetchGa4RowsOptions {
   accessToken: string;
   fetchImpl?: typeof fetch;
   apiHost?: string;
+  dateRange?: DateRange;
 }
 
 interface GenerateRankingOptions extends FetchGa4RowsOptions {
@@ -74,17 +105,104 @@ interface GenerateRankingOptions extends FetchGa4RowsOptions {
   updatedAt?: string;
   rankingSize?: number;
   writeFile?: (path: string, content: string) => Promise<void>;
+  now?: Date;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function jstDateParts(date: Date) {
+  const jst = new Date(date.getTime() + JST_OFFSET_MS);
+  return {
+    year: jst.getUTCFullYear(),
+    month: jst.getUTCMonth(),
+    day: jst.getUTCDate(),
+    hour: jst.getUTCHours(),
+    minute: jst.getUTCMinutes(),
+    second: jst.getUTCSeconds(),
+    dayOfWeek: jst.getUTCDay(),
+  };
+}
+
+function startOfJstDay(date: Date): Date {
+  const { year, month, day } = jstDateParts(date);
+  return new Date(Date.UTC(year, month, day) - JST_OFFSET_MS);
+}
+
+function sundayStartJst(now: Date): Date {
+  const startOfDay = startOfJstDay(now);
+  const diff = (jstDateParts(startOfDay).dayOfWeek - WEEK_START_DAY + 7) % 7;
+  return new Date(startOfDay.getTime() - diff * DAY_MS);
+}
+
+function formatJstDateTime(date: Date): string {
+  const { year, month, day, hour, minute, second } = jstDateParts(date);
+  return `${year}/${pad2(month + 1)}/${pad2(day)} ${pad2(hour)}:${
+    pad2(minute)
+  }:${pad2(second)}`;
+}
+
+function formatGa4Date(date: Date): string {
+  const { year, month, day } = jstDateParts(date);
+  return `${year}-${pad2(month + 1)}-${pad2(day)}`;
+}
+
+function weekWindowFromStart(start: Date): WeekWindow {
+  const end = new Date(start.getTime() + 7 * DAY_MS - 1000);
+  return {
+    start: formatJstDateTime(start),
+    end: formatJstDateTime(end),
+    startDate: formatGa4Date(start),
+    endDate: formatGa4Date(end),
+  };
+}
+
+/** Sunday-start week window in JST containing `now`. */
+export function getWeekWindowContaining(now: Date): WeekWindow {
+  return weekWindowFromStart(sundayStartJst(now));
+}
+
+/** Last `count` Sunday-start JST weeks, newest first, including current week. */
+export function getRecentWeekWindows(
+  now: Date = new Date(),
+  count = WEEK_COUNT,
+): WeekWindow[] {
+  const currentStart = sundayStartJst(now);
+  return Array.from(
+    { length: count },
+    (_, i) =>
+      weekWindowFromStart(new Date(currentStart.getTime() - i * 7 * DAY_MS)),
+  );
+}
+
+/**
+ * Overall GA4 query range for the given windows, capped at today so future
+ * dates in the current week's display window are never requested.
+ */
+export function defaultDateRange(now: Date = new Date()): DateRange {
+  const windows = getRecentWeekWindows(now, WEEK_COUNT);
+  let startDate = windows[0].startDate;
+  const endDate = formatGa4Date(now);
+  for (const window of windows) {
+    if (window.startDate < startDate) startDate = window.startDate;
+  }
+  return { startDate, endDate };
 }
 
 /** Build the GA4 runReport request body (event-scoped custom dimensions). */
-export function buildRunReportRequest(offset = 0): RunReportRequest {
+export function buildRunReportRequest(
+  offset = 0,
+  dateRange: DateRange = defaultDateRange(),
+): RunReportRequest {
   return {
-    dateRanges: [{ startDate: REPORT_START_DATE, endDate: REPORT_END_DATE }],
+    dateRanges: [dateRange],
     dimensions: [
       { name: "customEvent:player_id" },
       { name: "customEvent:score" },
       { name: "customEvent:play_log" },
       { name: "pagePath" },
+      { name: "date" },
     ],
     metrics: [{ name: "eventCount" }],
     dimensionFilter: {
@@ -164,12 +282,44 @@ export function buildRanking(
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
 }
 
+function ga4DateToYmd(value: string): string | null {
+  // GA4 returns date as YYYYMMDD.
+  if (!/^\d{8}$/.test(value)) return null;
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+}
+
+function rowInWindow(row: Ga4Row, window: WeekWindow): boolean {
+  // `date` is the 5th requested dimension.
+  const date = ga4DateToYmd(row?.dimensionValues?.[4]?.value ?? "");
+  return date !== null && date >= window.startDate && date <= window.endDate;
+}
+
+/** Aggregate each week's best valid scores independently. */
+export function buildWeeklyRankings(
+  rows: readonly Ga4Row[],
+  windows: readonly WeekWindow[],
+  maxEntries = RANKING_SIZE,
+): RankingWeek[] {
+  return windows.map((window) => ({
+    start: window.start,
+    end: window.end,
+    ranking: buildRanking(
+      rows.filter((row) => rowInWindow(row, window)),
+      maxEntries,
+    ),
+  }));
+}
+
 /** Create the JSON payload written to `public/ranking.json`. */
 export function createRankingFile(
-  ranking: readonly RankingEntry[],
+  weeks: readonly RankingWeek[],
   updatedAt: string = new Date().toISOString(),
 ): RankingFile {
-  return { updatedAt, ranking: [...ranking] };
+  return {
+    updatedAt,
+    timezone: REPORT_TIMEZONE,
+    weeks: [...weeks],
+  };
 }
 
 /** Serialize a ranking file with a trailing newline. */
@@ -186,6 +336,7 @@ export async function fetchGa4Rows(
     accessToken,
     fetchImpl = fetch,
     apiHost = GA4_API_HOST,
+    dateRange,
   } = options;
   const endpoint = `https://${apiHost}/v1beta/properties/${
     encodeURIComponent(propertyId)
@@ -194,7 +345,7 @@ export async function fetchGa4Rows(
   let offset = 0;
 
   while (offset < MAX_REPORT_ROWS) {
-    const body = buildRunReportRequest(offset);
+    const body = buildRunReportRequest(offset, dateRange);
     body.limit = Math.min(body.limit, MAX_REPORT_ROWS - offset);
     const res = await fetchImpl(endpoint, {
       method: "POST",
@@ -226,10 +377,18 @@ export async function generateRankingFile(
     updatedAt,
     rankingSize = RANKING_SIZE,
     writeFile = Deno.writeTextFile,
+    now = new Date(),
     ...fetchOptions
   } = options;
-  const rows = await fetchGa4Rows(fetchOptions);
-  const file = createRankingFile(buildRanking(rows, rankingSize), updatedAt);
+  const windows = getRecentWeekWindows(now, WEEK_COUNT);
+  const rows = await fetchGa4Rows({
+    ...fetchOptions,
+    dateRange: defaultDateRange(now),
+  });
+  const file = createRankingFile(
+    buildWeeklyRankings(rows, windows, rankingSize),
+    updatedAt,
+  );
   await writeFile(outputPath, formatRankingFile(file));
   return file;
 }
@@ -244,5 +403,8 @@ if (import.meta.main) {
   }
 
   const file = await generateRankingFile({ propertyId, accessToken });
-  console.log(`Generated ranking.json with ${file.ranking.length} entries.`);
+  const total = file.weeks.reduce((sum, week) => sum + week.ranking.length, 0);
+  console.log(
+    `Generated ranking.json with ${file.weeks.length} weeks (${total} entries).`,
+  );
 }
