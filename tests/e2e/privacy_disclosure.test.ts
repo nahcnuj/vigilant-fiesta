@@ -1,6 +1,7 @@
 // deno-lint-ignore-file
 
-// Behavioral E2E tests for issue #141 ("Google アナリティクス利用の開示").
+// Behavioral E2E tests for issues #141, #143 and #146
+// ("Google アナリティクス利用の開示" / 開示改善 / 開示がプレイの邪魔にならないこと).
 // These assert what the user actually sees and can do in the rendered page,
 // instead of matching strings in HTML/CSS source files.
 if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
@@ -12,6 +13,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   const DATA_USE_URL =
     "https://policies.google.com/technologies/partner-sites?hl=ja";
   const OPT_OUT_URL = "https://tools.google.com/dlpage/gaoptout?hl=ja";
+  const MAX_COMPACT_HEIGHT = 80;
+  const MAX_COMPACT_HEIGHT_MOBILE = 96;
 
   function sleep(ms: number): Promise<void> {
     return new Promise((r) => setTimeout(r, ms));
@@ -129,17 +132,49 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     return context;
   }
 
+  async function expandDisclosure(page: any): Promise<void> {
+    if (await page.locator("#privacy-details").isHidden()) {
+      await page.locator("#privacy-toggle").click({ timeout: 10_000 });
+    }
+    await page.locator("#privacy-details").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    });
+    const expanded = await page.locator("#privacy-toggle").getAttribute(
+      "aria-expanded",
+    );
+    if (expanded !== "true") {
+      throw new Error("expanding disclosure must set aria-expanded=true");
+    }
+  }
+
+  async function collapseDisclosure(page: any): Promise<void> {
+    if (await page.locator("#privacy-details").isVisible()) {
+      await page.locator("#privacy-toggle").click({ timeout: 10_000 });
+    }
+    await page.locator("#privacy-details").waitFor({
+      state: "hidden",
+      timeout: 10_000,
+    });
+    const expanded = await page.locator("#privacy-toggle").getAttribute(
+      "aria-expanded",
+    );
+    if (expanded !== "false") {
+      throw new Error("collapsing disclosure must set aria-expanded=false");
+    }
+  }
+
   async function assertFooterVisible(
     page: any,
     screen: string,
   ): Promise<string> {
+    await expandDisclosure(page);
     const footer = page.locator("#site-footer.privacy-note");
     await footer.waitFor({ state: "visible", timeout: 10_000 });
     const box = await footer.boundingBox();
     if (!box || box.width <= 0 || box.height <= 0) {
       throw new Error(`privacy footer must be rendered on ${screen}`);
     }
-    await footer.scrollIntoViewIfNeeded();
     const state = await page.evaluate(() => {
       const el = document.getElementById("site-footer");
       if (!(el instanceof HTMLElement)) return null;
@@ -155,20 +190,26 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         }),
         obscured: top === null || !el.contains(top),
         text: el.innerText,
+        linksVisible: Array.from(el.querySelectorAll("a")).every((a) =>
+          a instanceof HTMLElement &&
+          a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+        ),
       };
     });
-    if (!state || !state.visible || state.obscured) {
+    if (!state || !state.visible || state.obscured || !state.linksVisible) {
       throw new Error(
-        `privacy footer must be visible and unobscured on ${screen}`,
+        `expanded privacy disclosure must be visible and unobscured on ${screen}`,
       );
     }
     return state.text;
   }
 
-  async function assertFooterInFirstView(
+  async function assertCompactFooter(
     page: any,
     screen: string,
+    maxHeight = MAX_COMPACT_HEIGHT,
   ): Promise<void> {
+    await collapseDisclosure(page);
     const state = await page.evaluate(() => {
       const el = document.getElementById("site-footer");
       if (!(el instanceof HTMLElement)) return null;
@@ -188,11 +229,19 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         rect.left + rect.width / 2,
         rect.top + rect.height / 2,
       );
+      const overlaps = (other: Element | null) => {
+        if (!other) return false;
+        const r = other.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        return rect.left < r.right && rect.right > r.left &&
+          rect.top < r.bottom && rect.bottom > r.top;
+      };
       return {
         scrollY: window.scrollY,
         atBottomOfApp: el.parentElement?.lastElementChild === el,
         top: rect.top,
         bottom: rect.bottom,
+        height: rect.height,
         vh,
         visible: el.checkVisibility({
           checkOpacity: true,
@@ -200,6 +249,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         }),
         obscured: top === null || !el.contains(top),
         outside,
+        overlapsHeader: overlaps(document.getElementById("site-header")),
+        overlapsStart: overlaps(document.getElementById("btn-start")),
+        overlapsBoard: overlaps(document.getElementById("game-container")),
       };
     });
     if (!state) throw new Error(`privacy footer missing on ${screen}`);
@@ -213,12 +265,23 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     }
     if (
       !state.visible || state.obscured || state.top < 0 ||
-      state.bottom > state.vh || state.outside.length > 0
+      state.bottom > state.vh || state.height > maxHeight ||
+      state.outside.length > 0
     ) {
       throw new Error(
-        `privacy disclosure must fit in the first view on ${screen}: ` +
-          `top=${state.top}, bottom=${state.bottom}, vh=${state.vh}, ` +
-          `obscured=${state.obscured}, outside=${state.outside.join(", ")}`,
+        `compact privacy bar must fit in the first view on ${screen}: ` +
+          `top=${state.top}, bottom=${state.bottom}, height=${state.height}, ` +
+          `vh=${state.vh}, obscured=${state.obscured}, ` +
+          `outside=${state.outside.join(", ")}`,
+      );
+    }
+    if (
+      state.overlapsHeader || state.overlapsStart || state.overlapsBoard
+    ) {
+      throw new Error(
+        `compact privacy bar must not obstruct the game on ${screen}: ` +
+          `header=${state.overlapsHeader}, start=${state.overlapsStart}, ` +
+          `board=${state.overlapsBoard}`,
       );
     }
   }
@@ -335,6 +398,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             "privacy disclosure must be exposed as a visible contentinfo landmark",
           );
         }
+        await assertCompactFooter(page, "title screen");
 
         const text = await assertFooterVisible(page, "title screen");
         for (
@@ -387,6 +451,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
 
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         await assertGaActive(page, gaRequests);
+        await collapseDisclosure(page);
+        await assertCompactFooter(page, "title screen after consent");
 
         await page.reload({
           waitUntil: "domcontentloaded",
@@ -394,6 +460,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaActive(page, gaRequests);
+        await assertCompactFooter(page, "title screen after reload");
         await context.close();
       });
     },
@@ -471,7 +538,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   });
 
   Deno.test({
-    name: "privacy: disclosure remains visible during play and on game over",
+    name: "privacy: disclosure stays compact and accessible during play and on game over",
     sanitizeResources: false,
     sanitizeOps: false,
     async fn() {
@@ -483,14 +550,18 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           timeout: 30_000,
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await assertCompactFooter(page, "title screen");
         await assertFooterVisible(page, "title screen");
+        await collapseDisclosure(page);
 
         await page.locator("#btn-start").click({ timeout: 15_000 });
         await page.waitForSelector("#screen-playing:not([hidden])", {
           timeout: 15_000,
         });
         await completeGuideKeyboard(page);
+        await assertCompactFooter(page, "playing screen");
         await assertFooterVisible(page, "playing screen");
+        await collapseDisclosure(page);
 
         const deadline = Date.now() + 60_000;
         while (
@@ -503,6 +574,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         if (!(await page.locator("#result-overlay:not([hidden])").count())) {
           throw new Error("result overlay not shown");
         }
+        await assertCompactFooter(page, "game over screen");
         await assertFooterVisible(page, "game over screen");
         await context.close();
       });
@@ -510,7 +582,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   });
 
   Deno.test({
-    name: "privacy: disclosure is visible on mobile screens",
+    name: "privacy: disclosure is compact and accessible on mobile screens",
     sanitizeResources: false,
     sanitizeOps: false,
     async fn() {
@@ -526,12 +598,23 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           timeout: 30_000,
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await assertCompactFooter(
+          page,
+          "mobile title screen",
+          MAX_COMPACT_HEIGHT_MOBILE,
+        );
         await assertFooterVisible(page, "mobile title screen");
+        await collapseDisclosure(page);
 
         await page.locator("#btn-start").click({ timeout: 15_000 });
         await page.waitForSelector("#screen-playing:not([hidden])", {
           timeout: 15_000,
         });
+        await assertCompactFooter(
+          page,
+          "mobile playing screen",
+          MAX_COMPACT_HEIGHT_MOBILE,
+        );
         await assertFooterVisible(page, "mobile playing screen");
         await mobile.close();
       });
@@ -539,7 +622,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   });
 
   Deno.test({
-    name: "privacy: disclosure fits in the first view on desktop and mobile",
+    name: "privacy: compact disclosure fits in the first view without obstructing gameplay",
     sanitizeResources: false,
     sanitizeOps: false,
     async fn() {
@@ -567,6 +650,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           },
         ];
         for (const vp of viewports) {
+          const maxHeight = vp.options.hasTouch
+            ? MAX_COMPACT_HEIGHT_MOBILE
+            : MAX_COMPACT_HEIGHT;
           const context = await newOfflineContext(browser, ORIGIN, vp.options);
           const page = await context.newPage();
           await page.goto(`${ORIGIN}/index.html?e2e=1`, {
@@ -574,13 +660,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             timeout: 30_000,
           });
           await page.waitForSelector("#site-title", { timeout: 10_000 });
-          await assertFooterInFirstView(page, `${vp.name} title screen`);
+          await assertCompactFooter(page, `${vp.name} title screen`, maxHeight);
+          await assertFooterVisible(page, `${vp.name} title screen`);
+          await collapseDisclosure(page);
 
           await page.locator("#btn-start").click({ timeout: 15_000 });
           await page.waitForSelector("#screen-playing:not([hidden])", {
             timeout: 15_000,
           });
-          await assertFooterInFirstView(page, `${vp.name} playing screen`);
+          await assertCompactFooter(page, `${vp.name} playing screen`, maxHeight);
+          await assertFooterVisible(page, `${vp.name} playing screen`);
+          await collapseDisclosure(page);
           await context.close();
         }
       });
