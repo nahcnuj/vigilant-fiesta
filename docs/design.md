@@ -108,8 +108,10 @@ GA4 から取得した文字列パラメータをそのまま渡せ、`score` �
 | 種類 | 置き場 | 対象 |
 |------|--------|------|
 | **Unit** | `src/**/*.test.ts`, `scripts/*.test.ts` | ドメイン仕様・ランキング集計 |
-| **Integration** | `tests/integration/` | 複数モジュール・ワークフロー構成 |
+| **Integration** | `tests/integration/` | 複数モジュール連携 |
 | **E2E** | `tests/e2e/playthrough.mjs` | 開始 → ハードドロップのみ → 結果表示 |
+
+GitHub Actions の設定ファイル（`.github/workflows/*.yml`）は自前でテストせず、CI の `actionlint` ジョブで検証する。
 
 E2E は `?e2e=1` で数字のみのペアを使い、数式消去なしで盤面が埋まりゲームオーバーまで到達できるようにする。
 
