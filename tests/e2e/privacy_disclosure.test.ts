@@ -165,6 +165,60 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     return state.text;
   }
 
+  async function assertFooterInFirstView(
+    page: any,
+    screen: string,
+  ): Promise<void> {
+    const state = await page.evaluate(() => {
+      const el = document.getElementById("site-footer");
+      if (!(el instanceof HTMLElement)) return null;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const interactive = Array.from(
+        el.querySelectorAll("a, button, #consent-status"),
+      ).filter((node) =>
+        node instanceof HTMLElement &&
+        node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      );
+      const outside = interactive.filter((node) => {
+        const r = node.getBoundingClientRect();
+        return r.top < 0 || r.bottom > vh;
+      }).map((node) => node.id || node.textContent?.trim().slice(0, 30));
+      const top = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return {
+        scrollY: window.scrollY,
+        top: rect.top,
+        bottom: rect.bottom,
+        vh,
+        visible: el.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+        obscured: top === null || !el.contains(top),
+        outside,
+      };
+    });
+    if (!state) throw new Error(`privacy footer missing on ${screen}`);
+    if (state.scrollY !== 0) {
+      throw new Error(
+        `expected no scrolling on ${screen}, got ${state.scrollY}`,
+      );
+    }
+    if (
+      !state.visible || state.obscured || state.top < 0 ||
+      state.bottom > state.vh || state.outside.length > 0
+    ) {
+      throw new Error(
+        `privacy disclosure must fit in the first view on ${screen}: ` +
+          `top=${state.top}, bottom=${state.bottom}, vh=${state.vh}, ` +
+          `obscured=${state.obscured}, outside=${state.outside.join(", ")}`,
+      );
+    }
+  }
+
   function trackGaRequests(page: any): string[] {
     const urls: string[] = [];
     page.on("request", (req: any) => {
@@ -284,6 +338,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             "Google アナリティクス",
             "アクセス情報",
             "関連付け",
+            "ランキング",
+            "スコア",
           ]
         ) {
           if (!text.includes(phrase)) {
@@ -474,6 +530,51 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await assertFooterVisible(page, "mobile playing screen");
         await mobile.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name: "privacy: disclosure fits in the first view on desktop and mobile",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4184, async (ORIGIN, browser) => {
+        const viewports = [
+          {
+            name: "desktop 1280x720",
+            options: { viewport: { width: 1280, height: 720 } },
+          },
+          {
+            name: "desktop 1366x768",
+            options: { viewport: { width: 1366, height: 768 } },
+          },
+          {
+            name: "mobile 390x844",
+            options: {
+              hasTouch: true,
+              isMobile: true,
+              viewport: { width: 390, height: 844 },
+            },
+          },
+        ];
+        for (const vp of viewports) {
+          const context = await newOfflineContext(browser, ORIGIN, vp.options);
+          const page = await context.newPage();
+          await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+            waitUntil: "domcontentloaded",
+            timeout: 30_000,
+          });
+          await page.waitForSelector("#site-title", { timeout: 10_000 });
+          await assertFooterInFirstView(page, `${vp.name} title screen`);
+
+          await page.locator("#btn-start").click({ timeout: 15_000 });
+          await page.waitForSelector("#screen-playing:not([hidden])", {
+            timeout: 15_000,
+          });
+          await assertFooterInFirstView(page, `${vp.name} playing screen`);
+          await context.close();
+        }
       });
     },
   });
