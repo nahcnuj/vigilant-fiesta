@@ -1,12 +1,13 @@
 name: Deploy Pages
 
+# Deploy only from main. `workflow_run` on CI is intentionally not used: CI also
+# runs on pull requests, and filtering those runs with a job `if` created a
+# skipped Deploy Pages job on every PR CI completion. GITHUB_TOKEN merges by
+# auto-merge do not emit `push` either, so auto-merge.yml dispatches this
+# workflow explicitly with `workflow_dispatch` once the merge has landed.
 on:
   push:
     branches: [main]
-  # Auto-merge pushes with GITHUB_TOKEN do not trigger push workflows, so deploy
-  # on merged PRs instead. Check out main explicitly; never run PR head code.
-  pull_request_target:
-    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -26,28 +27,27 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Notice when PR was closed without merge
-        if: github.event_name == 'pull_request_target' && !github.event.pull_request.merged
-        run: echo "Pull request was closed without merge; nothing to deploy."
       - uses: actions/checkout@v7
-        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         with:
+          # Always deploy main itself, never PR head code.
           ref: main
       - uses: denoland/setup-deno@v2
-        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         with:
           deno-version: "2.x"
-      - name: Build and stage site
-        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
+      # GITHUB_TOKEN merges do not trigger CI on main, so verify and build here.
+      - name: Type check
+        run: deno task check
+      - name: Test
+        run: deno task test
+      - name: Build bundle
+        run: deno task build
+      - name: Stage site
         run: |
-          deno task build
           mkdir -p _site/dist
           cp dist/main.js _site/dist/
           cp -a public/. _site/
       - uses: actions/upload-pages-artifact@v5
-        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         with:
           path: _site
       - id: deployment
-        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         uses: actions/deploy-pages@v5
