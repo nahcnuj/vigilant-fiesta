@@ -5,10 +5,14 @@ type GtagWindow = {
 };
 
 /** Send a GA event (skipped under ?e2e=1). */
-function sendGaEvent(name: string): void {
+function sendGaEvent(name: string, params?: Record<string, unknown>): void {
   if (isE2e()) return;
   const w = globalThis as unknown as GtagWindow;
-  w.gtag?.("event", name);
+  if (params && Object.keys(params).length > 0) {
+    w.gtag?.("event", name, params);
+  } else {
+    w.gtag?.("event", name);
+  }
 }
 
 /** Fire a GA `play` event when a session starts. */
@@ -32,10 +36,29 @@ export function sendTutorialCompletedEvent(): void {
   sendGaEvent("tutorial_completed");
 }
 
+export interface GameOverEventPayload {
+  /** Final score. */
+  score: number;
+  /** UUIDv7 used as player identifier substitute. */
+  playerId: string;
+  /** Compact play log for consistency verification. */
+  playLog: string;
+}
 
-/** Fire a GA `game_over` event when a game ends. */
-export function sendGameOverEvent(): void {
-  sendGaEvent("game_over");
+/** Fire a GA `game_over` event when a game ends.
+ *  When payload is provided, sends score/player_id/play_log as string
+ *  parameters so GA4 registers them as event-scoped custom dimensions.
+ */
+export function sendGameOverEvent(payload?: GameOverEventPayload): void {
+  if (!payload) {
+    sendGaEvent("game_over");
+    return;
+  }
+  sendGaEvent("game_over", {
+    score: String(payload.score),
+    player_id: payload.playerId,
+    play_log: payload.playLog,
+  });
 }
 
 type TwqWindow = {

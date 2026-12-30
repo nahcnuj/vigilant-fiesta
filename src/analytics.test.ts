@@ -5,6 +5,9 @@ import {
   sendTutorialCompletedEvent,
   sendTutorialEvent,
 } from "./analytics.ts";
+import { generateUuidV7 } from "./play-record.ts";
+
+const PLAYER_ID = generateUuidV7();
 
 type GtagCall = unknown[];
 
@@ -57,6 +60,24 @@ Deno.test("sendTutorialCompletedEvent calls gtag when not e2e", () => {
 
 Deno.test("sendGameOverEvent calls gtag when not e2e", () => {
   assertSingleEvent("game_over", sendGameOverEvent);
+});
+
+Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", () => {
+  const calls = withGtag("", () =>
+    sendGameOverEvent({
+      score: 123,
+      playerId: PLAYER_ID,
+      playLog: "v1|l2|n3|s123|m50|t99|kdeadbeef",
+    })
+  );
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0][0], "event");
+  assertEquals(calls[0][1], "game_over");
+  assertEquals(calls[0][2], {
+    score: "123",
+    player_id: PLAYER_ID,
+    play_log: "v1|l2|n3|s123|m50|t99|kdeadbeef",
+  });
 });
 
 Deno.test("analytics events are skipped under e2e", () => {

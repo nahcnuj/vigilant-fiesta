@@ -31,6 +31,7 @@ src/input/
 ```
 
 ビルド: `deno task build` → `dist/main.js`。
+`deno bundle --platform browser` でブラウザ向けにバンドルする（`npm:uuid` 等が `exports.browser` を使い、Web Crypto `crypto.getRandomValues` を用いるブラウザビルドに解決されるようにし、`node:crypto` 等の Node 組み込みモジュールの import が残るのを防ぐ）。
 
 ## 画面フロー
 
@@ -71,6 +72,30 @@ ActionHandler = createGameController(game)
 | 6〜 | `biased` | 数字のみ、または記号のみのペア |
 
 `mixed` では記号だけのペアを生成しないため、どのペアからも数式を作れる。
+
+## GA4 スコア送信と整合確認
+
+ゲームオーバー時に `game_over` イベントへ以下のカスタムディメンジョンを送信する（`src/analytics.ts`, `src/main.ts`）。
+GA4 で数値パラメータはカスタム指標扱いになるため、3 項目いずれも **文字列** として送信する。
+GA4 管理画面でイベントスコープのカスタムディメンジョンとして登録して利用する。`?e2e=1` では送信をスキップする。
+
+| パラメータ | 内容 |
+|------------|------|
+| `score` | 最終スコア |
+| `player_id` | UUIDv7（`npm:uuid` で生成し `localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
+| `play_log` | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内） |
+
+`play_log` の形式:
+`v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>|k<checksum>`
+
+- `clearCount` / `clearSum`: `cleared` イベントの回数と `scoreDelta` 合算（正当なプレイでは `score` と一致）
+- `maxClear`: 絶対値最大の単回 `scoreDelta`（符号付き）
+- `ticks`: 自動落下 tick 数
+- `checksum`: `playerId`・`score`・`level` 等を含む正規文字列への FNV-1a 32bit チェックサム（hex 8桁）
+
+集計時の不正チェック（非厳密）は `src/play-record.ts` の `validateGameOverEvent(params)` を入口とする。
+GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
+`PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
 ## テスト配置
 

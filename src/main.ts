@@ -22,6 +22,11 @@ import {
   sendTutorialEvent,
   sendXEvent,
 } from "./analytics.ts";
+import {
+  PlayRecordBuilder,
+  encodePlayLog,
+  getOrCreatePlayerId,
+} from "./play-record.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
 import { Rational } from "./rational.ts";
@@ -63,6 +68,9 @@ let renderer: Renderer | null = null;
 let detachInput: (() => void) | null = null;
 let tickerFn: (() => void) | null = null;
 let dropAccMs = 0;
+let playRecord: PlayRecordBuilder | null = null;
+const playerId = getOrCreatePlayerId();
+let playEnded = false;
 
 function blockFill(block: Block): string {
   return blockFillCss(blockHue(block));
@@ -154,12 +162,14 @@ async function startPlay(): Promise<void> {
   setResultOverlayVisible(false);
   stopPlayLoop();
   resetGame();
+  playEnded = false;
 
   showScreen("playing");
   if (!renderer) {
     renderer = new Renderer(WIDTH, HEIGHT);
     renderer.attachTo("game-container");
   }
+  playRecord = new PlayRecordBuilder();
   game = new Game(WIDTH, HEIGHT, {
     ...gameOptionsFromUrl(),
     onEvent: (ev) => {
@@ -174,6 +184,7 @@ async function startPlay(): Promise<void> {
           audio.playSe("drop");
           break;
         case "cleared":
+          playRecord?.recordClear(ev.scoreDelta);
           audio.playSe("clear");
           break;
         case "levelup":
@@ -258,6 +269,7 @@ function makeTicker(): () => void {
     );
     dropAccMs = advance.remainderMs;
     for (let i = 0; i < advance.ticks; i++) {
+      playRecord?.recordTick();
       game.tick();
       if (game.isGameOver) break;
     }
@@ -267,6 +279,8 @@ function makeTicker(): () => void {
 }
 
 function endPlay(): void {
+  if (playEnded) return;
+  playEnded = true;
   audio.stopBgm();
   const finalScore = game?.score ?? 0;
   const finalRational = game?.scoreRational ?? Rational.zero();
@@ -277,7 +291,20 @@ function endPlay(): void {
     guideEl.classList.add("hidden");
   }
   stopPlayLoop();
-  sendGameOverEvent();
+  const record = playRecord?.snapshot({
+    playerId,
+    score: finalScore,
+    level: game?.level ?? 0,
+  });
+  if (record) {
+    sendGameOverEvent({
+      score: record.score,
+      playerId: record.playerId,
+      playLog: encodePlayLog(record),
+    });
+  } else {
+    sendGameOverEvent();
+  }
   sendXEvent(finalScore);
   if (game && renderer) {
     renderer.render(game, []);
