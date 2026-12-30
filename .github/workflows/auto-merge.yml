@@ -20,14 +20,16 @@ jobs:
       pr-number: ${{ github.event.pull_request.number }}
       head-sha: ${{ github.event.pull_request.head.sha }}
 
-  # GITHUB_TOKEN merges do not emit `push`, so `on: push` in deploy-pages.yml
-  # never fires for them. Upstream post-merge-dispatch only runs on an immediate
-  # merge (not when native auto-merge is queued after a refused merge), so watch
-  # for the merge here and dispatch Deploy Pages via `workflow_dispatch`, which
-  # GITHUB_TOKEN is always allowed to trigger. No post-merge-dispatch input is
+  # GITHUB_TOKEN merges (including native auto-merge) do not emit `push`, so
+  # `on: push` in ci.yml and deploy-pages.yml never fires for them. Upstream
+  # post-merge-dispatch only runs on an immediate merge, not when native
+  # auto-merge is queued after a refused merge, so watch for the merge here.
+  # Only GITHUB_TOKEN merges (mergedBy == github-actions[bot]) suppress `push`;
+  # human or GitHub App merges already emit `push`, so skip dispatching those to
+  # avoid running CI and Pages deploy twice. No post-merge-dispatch input is
   # passed to avoid dispatching twice on immediate merges.
   dispatch-pages:
-    name: Dispatch Pages deploy after merge
+    name: Dispatch CI and Pages deploy after merge
     needs: enable
     if: >-
       always() &&
@@ -40,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - name: Dispatch deploy-pages.yml once PR is merged
+      - name: Dispatch ci.yml and deploy-pages.yml once PR is merged
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -55,7 +57,7 @@ jobs:
               exit 0
             fi
 
-            if ! pr_json="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json state,autoMergeRequest)"; then
+            if ! pr_json="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json state,autoMergeRequest,mergedBy)"; then
               echo "Could not read PR #${PR_NUMBER} state; retrying in 20s..."
               sleep 20
               continue
@@ -63,7 +65,13 @@ jobs:
 
             state="$(jq -r '.state' <<<"$pr_json")"
             if [ "$state" = "MERGED" ]; then
-              echo "PR #${PR_NUMBER} is merged; dispatching deploy-pages.yml on main."
+              merged_by="$(jq -r '.mergedBy.login // ""' <<<"$pr_json")"
+              if [ "$merged_by" != "github-actions[bot]" ]; then
+                echo "PR #${PR_NUMBER} was merged by '${merged_by}'; push event triggers CI and Pages deploy, so nothing to dispatch."
+                exit 0
+              fi
+              echo "PR #${PR_NUMBER} was merged by GITHUB_TOKEN (${merged_by}); dispatching ci.yml and deploy-pages.yml on main."
+              gh workflow run ci.yml --repo "$GH_REPO" --ref main
               gh workflow run deploy-pages.yml --repo "$GH_REPO" --ref main
               exit 0
             fi
