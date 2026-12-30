@@ -97,13 +97,21 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
 `PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
+### ランキング集計とデプロイ
+
+`scripts/fetch-ranking.ts`（`deno task ranking`）が GA4 Data API v1beta の `runReport` を標準 `fetch` で呼び（`limit: 10000` のオフセットページネーション対応）、`validateGameOverEvent` を通過した `game_over` イベントのみから日曜始まりの週ごと（直近 4 週分、当日を含む直近の週から順）に `player_id` ごとの最高スコアを集計し、各週上位 50 件を `public/ranking.json`（`{ updatedAt, timezone, weeks: [{ start, end, ranking }] }`）に書き出す。日付・表示用の `start` / `end` は `Asia/Tokyo` 基準の `YYYY/MM/DD HH:mm:ss`（例: 2026/12/30 の週は `2026/12/27 00:00:00` 〜 `2027/01/02 23:59:59`）。GA4 への問い合わせ範囲は直近 4 週の開始日〜当日までとし、週ごとの集計は `date` ディメンジョンで振り分ける。生成物は `.gitignore` 対象。並び順はスコア降順・レベル降順・`playerId` のコード単位昇順で決定的に決まる。proto3 JSON で空文字の `DimensionValue.value` や `rows`・`dimensionValues` が省略されても例外にせず、欠落行は検証で除外し、`rows` 省略時は各週 `ranking: []` の正常な JSON を出力する。
+
+`.github/workflows/deploy-pages.yml` は 10 分ごとの `schedule` でも起動し、`google-github-actions/auth@v2` が `github-pages` Environment secrets の `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT` から read-only の `access_token` を発行する。`GA4_PROPERTY_ID` と発行済みトークンを env で渡し、`Stage site` より前にランキングを生成して Pages へ同梱する。ランキングの表示は非ゴール。
+
 ## テスト配置
 
 | 種類 | 置き場 | 対象 |
 |------|--------|------|
-| **Unit** | `src/**/*.test.ts` | ドメイン仕様 |
-| **Integration** | `tests/integration/` | 複数モジュール |
+| **Unit** | `src/**/*.test.ts`, `scripts/*.test.ts` | ドメイン仕様・ランキング集計 |
+| **Integration** | `tests/integration/` | 複数モジュール連携 |
 | **E2E** | `tests/e2e/playthrough.mjs` | 開始 → ハードドロップのみ → 結果表示 |
+
+GitHub Actions の設定ファイル（`.github/workflows/*.yml`）は自前でテストせず、CI の `actionlint` ジョブで検証する。
 
 E2E は `?e2e=1` で数字のみのペアを使い、数式消去なしで盤面が埋まりゲームオーバーまで到達できるようにする。
 

@@ -9,6 +9,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Periodically refresh public/ranking.json from GA4 and redeploy Pages.
+  schedule:
+    - cron: "*/10 * * * *"
 
 permissions:
   actions: read
@@ -41,6 +44,19 @@ jobs:
         run: deno task test
       - name: Build bundle
         run: deno task build
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/analytics.readonly
+      - name: Generate ranking
+        run: deno task ranking
+        env:
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GA4_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
       - name: Stage site
         run: |
           mkdir -p _site/dist
