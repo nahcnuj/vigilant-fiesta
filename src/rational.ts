@@ -118,10 +118,6 @@ export class Rational {
     return `${sign}${intPart}.${frac.toString().padStart(places, "0")}`;
   }
 
-  equals(other: Rational): boolean {
-    return this.n === other.n && this.d === other.d;
-  }
-
   toString(): string {
     return this.toFractionString();
   }
