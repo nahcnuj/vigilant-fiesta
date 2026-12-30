@@ -297,13 +297,13 @@ function endPlay(): void {
   const scoreDecimal = finalScore.toDecimalFixed();
   resultScoreEl.replaceChildren();
   resultScoreEl.append("Score: ");
-  const fractionEl = document.createElement("span");
-  fractionEl.className = "score-fraction";
-  fractionEl.textContent = scoreText;
   const decimalEl = document.createElement("span");
   decimalEl.className = "score-decimal";
-  decimalEl.textContent = `(${scoreDecimal})`;
-  resultScoreEl.append(fractionEl, " ", decimalEl);
+  decimalEl.textContent = scoreDecimal;
+  const fractionEl = document.createElement("span");
+  fractionEl.className = "score-fraction";
+  fractionEl.textContent = `(${scoreText})`;
+  resultScoreEl.append(decimalEl, " ", fractionEl);
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
