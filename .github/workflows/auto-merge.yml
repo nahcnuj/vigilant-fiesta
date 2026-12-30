@@ -19,3 +19,67 @@ jobs:
       repository: ${{ github.repository }}
       pr-number: ${{ github.event.pull_request.number }}
       head-sha: ${{ github.event.pull_request.head.sha }}
+
+  # GITHUB_TOKEN merges do not emit `push`, so `on: push` in ci.yml and
+  # deploy-pages.yml never fires for them. Upstream post-merge-dispatch only runs
+  # on an immediate merge (not when native auto-merge is queued after a refused
+  # merge), so watch for the merge here and dispatch both workflows via
+  # `workflow_dispatch`, which GITHUB_TOKEN is always allowed to trigger. No
+  # post-merge-dispatch input is passed to avoid dispatching twice on immediate
+  # merges.
+  dispatch-pages:
+    name: Dispatch CI and Pages deploy after merge
+    needs: enable
+    if: >-
+      always() &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.draft == false &&
+      github.event.review.state == 'approved' &&
+      (github.event.review.author_association == 'OWNER' ||
+       github.event.review.author_association == 'MEMBER' ||
+       github.event.review.author_association == 'COLLABORATOR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Dispatch ci.yml and deploy-pages.yml once PR is merged
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          deadline=$((SECONDS + 30 * 60))
+          while true; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for PR #${PR_NUMBER} to merge; nothing dispatched." >&2
+              exit 0
+            fi
+
+            if ! pr_json="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json state,autoMergeRequest)"; then
+              echo "Could not read PR #${PR_NUMBER} state; retrying in 20s..."
+              sleep 20
+              continue
+            fi
+
+            state="$(jq -r '.state' <<<"$pr_json")"
+            if [ "$state" = "MERGED" ]; then
+              echo "PR #${PR_NUMBER} is merged; dispatching ci.yml and deploy-pages.yml on main."
+              gh workflow run ci.yml --repo "$GH_REPO" --ref main
+              gh workflow run deploy-pages.yml --repo "$GH_REPO" --ref main
+              exit 0
+            fi
+            if [ "$state" != "OPEN" ]; then
+              echo "PR #${PR_NUMBER} is ${state} (not merged); nothing to deploy."
+              exit 0
+            fi
+
+            has_auto_merge="$(jq -r '.autoMergeRequest != null' <<<"$pr_json")"
+            if [ "$has_auto_merge" != "true" ]; then
+              echo "PR #${PR_NUMBER} is open without queued auto-merge; nothing to dispatch."
+              exit 0
+            fi
+
+            echo "Waiting for auto-merge of PR #${PR_NUMBER}..."
+            sleep 20
+          done
