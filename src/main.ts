@@ -24,6 +24,7 @@ import {
 } from "./analytics.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
+import { formatScore, formatScoreDecimal } from "./score-format.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
 
@@ -106,7 +107,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${game.score}`;
+  scoreEl.textContent = `Score: ${formatScore(game.score)}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -267,7 +268,7 @@ function makeTicker(): () => void {
 
 function endPlay(): void {
   audio.stopBgm();
-  const finalScore = game?.score ?? 0;
+  const finalScore = game?.score ?? null;
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -276,7 +277,7 @@ function endPlay(): void {
   }
   stopPlayLoop();
   sendGameOverEvent();
-  sendXEvent(finalScore);
+  sendXEvent(finalScore?.toNumber() ?? 0);
   if (game && renderer) {
     renderer.render(game, []);
     updateHud();
@@ -292,16 +293,18 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  resultScoreEl.textContent = `Score: ${finalScore}`;
+  const scoreText = formatScore(finalScore);
+  const scoreDecimal = formatScoreDecimal(finalScore);
+  resultScoreEl.innerHTML = `Score: <span class="score-fraction">${scoreText}</span> <span class="score-decimal">(${scoreDecimal})</span>`;
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
-      score: finalScore,
+      score: finalScore?.toNumber() ?? 0,
       url: shareUrl,
       imageDataUrl: thumb,
     });
   }
-  document.title = `Score: ${finalScore} | ${DEFAULT_PAGE_TITLE}`;
+  document.title = `Score: ${scoreDecimal} | ${DEFAULT_PAGE_TITLE}`;
   btnRetry.disabled = true;
   setResultOverlayVisible(true);
 

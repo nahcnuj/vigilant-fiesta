@@ -1,21 +1,25 @@
 import type { Block, Digit, Operator } from "./piece.ts";
 import type { Board } from "./board.ts";
+import { Rational, rational } from "./rational.ts";
 
 export interface FormulaMatch {
   cells: { x: number; y: number }[];
-  result: number;
+  result: Rational;
 }
 
-function evalOp(a: Digit, op: Operator, b: Digit): number {
+function evalOp(a: Digit, op: Operator, b: Digit): Rational {
+  const A = rational(a);
+  const B = rational(b);
   switch (op) {
     case "+":
-      return a + b;
+      return A.add(B);
     case "-":
-      return a - b;
+      return A.sub(B);
     case "*":
-      return a * b;
+      return A.mul(B);
     case "/":
-      return Math.trunc((a / b) * 10) / 10;
+      // division by zero is handled by game-over rule; caller should guard.
+      return A.div(B);
   }
 }
 
@@ -51,10 +55,10 @@ function scanAxis(
       const o = cellAt(c1.x, c1.y);
       const b = cellAt(c2.x, c2.y);
       if (isNum(a) && isOp(o) && isNum(b)) {
+        // Skip division by zero in normal evaluation; it is a forced game-over case.
+        if (o.value === "/" && b.value === 0) continue;
         const result = evalOp(a.value, o.value, b.value);
-        if (Number.isFinite(result)) {
-          matches.push({ cells: [c0, c1, c2], result });
-        }
+        matches.push({ cells: [c0, c1, c2], result });
       }
     }
   }
@@ -117,8 +121,8 @@ export function hasDivisionByZero(board: Board): boolean {
   return false;
 }
 
-export function totalFormulaScore(matches: FormulaMatch[]): number {
-  return matches.reduce((s, m) => s + m.result, 0);
+export function totalFormulaScore(matches: FormulaMatch[]): Rational {
+  return matches.reduce((s, m) => s.add(m.result), Rational.zero());
 }
 
 /**

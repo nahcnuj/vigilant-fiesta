@@ -11,6 +11,7 @@ import {
   totalFormulaScore,
 } from "./formula.ts";
 import { spawnColumn } from "./spawn.ts";
+import { Rational } from "./rational.ts";
 
 export interface Position {
   x: number;
@@ -21,7 +22,7 @@ export type GameEvent =
   | { type: "moved" }
   | { type: "rotated" }
   | { type: "locked" }
-  | { type: "cleared"; scoreDelta: number }
+  | { type: "cleared"; scoreDelta: Rational }
   | { type: "levelup"; level: number }
   | { type: "gameover" };
 
@@ -42,7 +43,7 @@ export class Game {
   #current: FallingPair;
   #next: FallingPair;
   #position: Position;
-  #score = 0;
+  #score: Rational = Rational.zero();
   #design: LevelDesign;
   #level = 0;
   #gameOver = false;
@@ -85,8 +86,13 @@ export class Game {
     return { ...this.#position };
   }
 
-  get score(): number {
+  get score(): Rational {
     return this.#score;
+  }
+
+  /** Numeric score for level/threshold decisions and legacy consumers. */
+  get scoreValue(): number {
+    return this.#score.toNumber();
   }
 
   get level(): number {
@@ -133,7 +139,7 @@ export class Game {
   }
 
   private refreshDesign(): void {
-    const next = designForScore(this.#score);
+    const next = designForScore(this.#score.toNumber());
     if (next.level <= this.#design.level) return;
     this.#design = next;
     const prevLevel = this.#level;
@@ -218,10 +224,10 @@ export class Game {
       }
       if (matches.length === 0) break;
       const delta = totalFormulaScore(matches);
-      this.#score += delta;
+      this.#score = this.#score.add(delta);
       this.#onEvent?.({ type: "cleared", scoreDelta: delta });
       this.refreshDesign();
-      if (this.#design.forcedGameOver.negativeScore && this.#score < 0) {
+      if (this.#design.forcedGameOver.negativeScore && this.#score.isNegative()) {
         this.emitGameOver();
         return;
       }
