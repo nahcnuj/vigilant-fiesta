@@ -118,29 +118,6 @@ export class Rational {
     return `${sign}${intPart}.${frac.toString().padStart(places, "0")}`;
   }
 
-  /**
-   * Decimal string. Terminates naturally when possible; otherwise shows up to
-   * maxDigits digits after the decimal point (trailing zeros trimmed).
-   */
-  toDecimalString(maxDigits = 10): string {
-    if (!this.isFinite()) return this.toFractionString();
-    if (this.d === 1n) return String(this.n);
-    const sign = this.n < 0n ? "-" : "";
-    const absN = abs(this.n);
-    const intPart = absN / this.d;
-    let rem = absN % this.d;
-    if (rem === 0n) return `${sign}${intPart}`;
-    let digits = "";
-    for (let i = 0; i < maxDigits && rem !== 0n; i++) {
-      rem *= 10n;
-      digits += String(rem / this.d);
-      rem = rem % this.d;
-    }
-    digits = digits.replace(/0+$/, "");
-    if (digits === "") return `${sign}${intPart}`;
-    return `${sign}${intPart}.${digits}`;
-  }
-
   equals(other: Rational): boolean {
     return this.n === other.n && this.d === other.d;
   }

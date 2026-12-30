@@ -24,7 +24,7 @@ import {
 } from "./analytics.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
-import { formatScore, formatScoreDecimal } from "./score-format.ts";
+import { Rational } from "./rational.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
 
@@ -107,7 +107,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${formatScore(game.score)}`;
+  scoreEl.textContent = `Score: ${game.score.toFractionString()}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -268,7 +268,7 @@ function makeTicker(): () => void {
 
 function endPlay(): void {
   audio.stopBgm();
-  const finalScore = game?.score ?? null;
+  const finalScore = game?.score ?? Rational.zero();
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -277,7 +277,7 @@ function endPlay(): void {
   }
   stopPlayLoop();
   sendGameOverEvent();
-  sendXEvent(finalScore?.toNumber() ?? 0);
+  sendXEvent(finalScore.toNumber());
   if (game && renderer) {
     renderer.render(game, []);
     updateHud();
@@ -293,8 +293,8 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  const scoreText = formatScore(finalScore);
-  const scoreDecimal = formatScoreDecimal(finalScore);
+  const scoreText = finalScore.toFractionString();
+  const scoreDecimal = finalScore.toDecimalFixed();
   resultScoreEl.replaceChildren();
   resultScoreEl.append("Score: ");
   const fractionEl = document.createElement("span");
@@ -307,7 +307,7 @@ function endPlay(): void {
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
-      score: finalScore?.toNumber() ?? 0,
+      score: finalScore.toNumber(),
       url: shareUrl,
       imageDataUrl: thumb,
     });

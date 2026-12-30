@@ -23,14 +23,6 @@ Deno.test("division by zero throws", () => {
   assertThrows(() => Rational.of(1, 0));
 });
 
-Deno.test("toDecimalString formats terminating and integer values", () => {
-  assertEquals(rational(1, 2).toDecimalString(), "0.5");
-  assertEquals(rational(5, 2).toDecimalString(), "2.5");
-  assertEquals(rational(-1, 4).toDecimalString(), "-0.25");
-  assertEquals(rational(2, 1).toDecimalString(), "2");
-  assertEquals(rational(1, 3).toDecimalString(6), "0.333333");
-});
-
 Deno.test("isNegative / isZero", () => {
   assertEquals(rational(-1, 2).isNegative(), true);
   assertEquals(rational(0, 2).isZero(), true);
@@ -59,6 +51,25 @@ Deno.test("toDecimalFixed rounds exact rationals without floating point", () => 
   assertEquals(rational(5, 2).toDecimalFixed(2), "2.50");
 });
 
+Deno.test("toDecimalFixed defaults to 2 digits and handles digits=0 and integers", () => {
+  assertEquals(rational(5, 2).toDecimalFixed(), "2.50");
+  assertEquals(rational(4, 1).toDecimalFixed(), "4.00");
+  assertEquals(rational(0).toDecimalFixed(), "0.00");
+  assertEquals(rational(5, 2).toDecimalFixed(0), "3");
+  assertEquals(rational(4, 1).toDecimalFixed(0), "4");
+  assertEquals(rational(-5, 2).toDecimalFixed(0), "-3");
+  assertEquals(rational(1, 3).toDecimalFixed(0), "0");
+});
+
+Deno.test("toFractionString and toString give exact fraction or integer for score display", () => {
+  const score = rational(0).add(rational(1, 3)).add(rational(1, 2));
+  assertEquals(score.toFractionString(), "5/6");
+  assertEquals(score.toString(), "5/6");
+  assertEquals(score.toDecimalFixed(), "0.83");
+  assertEquals(Rational.zero().toFractionString(), "0");
+  assertEquals(Rational.zero().toDecimalFixed(), "0.00");
+});
+
 Deno.test("nonFinite represents division by zero and fails isFinite", () => {
   const nf = Rational.nonFinite();
   assertEquals(rational(1, 3).isFinite(), true);
@@ -66,7 +77,6 @@ Deno.test("nonFinite represents division by zero and fails isFinite", () => {
   assertEquals(nf.toNumber(), Infinity);
   assertEquals(nf.toFractionString(), "Infinity");
   assertEquals(nf.toDecimalFixed(2), "Infinity");
-  assertEquals(nf.toDecimalString(), "Infinity");
   assertEquals(nf.isZero(), false);
   assertEquals(nf.isNegative(), false);
   assertEquals(rational(1).add(nf).isFinite(), false);
