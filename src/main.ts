@@ -26,10 +26,10 @@ import {
   PlayRecordBuilder,
   encodePlayLog,
   getOrCreatePlayerId,
+  normalizeScoreInput,
 } from "./play-record.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
-import { Rational } from "./rational.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
 
@@ -115,7 +115,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${game.scoreRational.toFractionString()}`;
+  scoreEl.textContent = `Score: ${game.score}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -282,8 +282,7 @@ function endPlay(): void {
   if (playEnded) return;
   playEnded = true;
   audio.stopBgm();
-  const finalScore = game?.score ?? 0;
-  const finalRational = game?.scoreRational ?? Rational.zero();
+  const finalScore = normalizeScoreInput(game?.score ?? 0);
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -321,17 +320,7 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  const scoreText = finalRational.toFractionString();
-  const scoreDecimal = finalRational.toDecimalFixed();
-  resultScoreEl.replaceChildren();
-  resultScoreEl.append("Score: ");
-  const decimalEl = document.createElement("span");
-  decimalEl.className = "score-decimal";
-  decimalEl.textContent = scoreDecimal;
-  const fractionEl = document.createElement("span");
-  fractionEl.className = "score-fraction";
-  fractionEl.textContent = `(${scoreText})`;
-  resultScoreEl.append(decimalEl, " ", fractionEl);
+  resultScoreEl.textContent = `Score: ${finalScore}`;
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
@@ -340,7 +329,7 @@ function endPlay(): void {
       imageDataUrl: thumb,
     });
   }
-  document.title = `Score: ${scoreDecimal} | ${DEFAULT_PAGE_TITLE}`;
+  document.title = `Score: ${finalScore} | ${DEFAULT_PAGE_TITLE}`;
   btnRetry.disabled = true;
   setResultOverlayVisible(true);
 

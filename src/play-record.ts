@@ -95,14 +95,31 @@ export interface PlayLogSummary {
   checksum: string;
 }
 
-function toNum(n: number): number {
+/** Normalize a number to tenth precision (one decimal place). */
+export function normalizeScore(n: number): number {
   if (!Number.isFinite(n)) return 0;
   // Scores can include one decimal place from division (trunc to 0.1).
   return Math.round(n * 10) / 10;
 }
 
+/**
+ * A score-like value is tenth-precision when it is (within double precision
+ * noise) a multiple of 0.1. Sums of tenth-precision deltas can drift by more
+ * than exact equality allows, so compare against the nearest tenth with a
+ * noise-scaled tolerance instead of requiring exact equality.
+ */
 function isTenthPrecision(n: number): boolean {
-  return Math.abs(Math.round(n * 10) - n * 10) < 1e-9;
+  const scaled = n * 10;
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6 * Math.max(1, Math.abs(scaled) / 1e6);
+}
+
+/**
+ * Normalize a score-like input for record construction. Values within double
+ * precision noise of a tenth-precision value are normalized to it; other
+ * values are passed through unchanged so `validatePlayRecord` rejects them.
+ */
+export function normalizeScoreInput(n: number): number {
+  return isTenthPrecision(n) ? normalizeScore(n) : n;
 }
 
 /** Canonical string used for checksum. Keep stable. */
@@ -214,8 +231,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     ticks: record.ticks,
   };
   const reasons: string[] = [];
-  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = fields;
-  const expectedChecksum = checksumPlayRecord(fields);
+  const { version, playerId, level, clearCount, ticks } = fields;
 
   if (version !== PLAY_RECORD_VERSION) reasons.push("unsupported_version");
   if (typeof playerId !== "string" || !isUuidV7Like(playerId)) {
@@ -223,11 +239,11 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
   }
 
   const numericFields: Record<string, number> = {
-    score,
+    score: fields.score,
     level,
     clearCount,
-    clearSum,
-    maxClear,
+    clearSum: fields.clearSum,
+    maxClear: fields.maxClear,
     ticks,
   };
   for (const [name, value] of Object.entries(numericFields)) {
@@ -236,12 +252,22 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     }
   }
   if (reasons.some((r) => r.endsWith("_not_finite"))) {
-    return { valid: false, reasons, expectedChecksum };
+    return { valid: false, reasons, expectedChecksum: checksumPlayRecord(fields) };
   }
 
-  if (!isTenthPrecision(score) || !isTenthPrecision(clearSum) || !isTenthPrecision(maxClear)) {
+  if (!isTenthPrecision(fields.score) || !isTenthPrecision(fields.clearSum) || !isTenthPrecision(fields.maxClear)) {
     reasons.push("not_tenth_precision");
   }
+  // The record stores normalized (tenth-precision) score-like values.
+  const score = normalizeScore(fields.score);
+  const clearSum = normalizeScore(fields.clearSum);
+  const maxClear = normalizeScore(fields.maxClear);
+  const expectedChecksum = checksumPlayRecord({
+    ...fields,
+    score,
+    clearSum,
+    maxClear,
+  });
   if (!Number.isInteger(level) || !Number.isInteger(clearCount) || !Number.isInteger(ticks)) {
     reasons.push("not_integer");
   }
@@ -283,7 +309,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     valid: true,
     reasons: [],
     expectedChecksum,
-    record: validatedPlayRecord(fields),
+    record: validatedPlayRecord({ ...fields, score, clearSum, maxClear }),
   };
 }
 
@@ -302,7 +328,7 @@ export function validatePlayLog(
   const candidate: RawPlayRecord = {
     version: decoded.version,
     playerId: reported.playerId,
-    score: reported.score,
+    score: normalizeScoreInput(reported.score),
     level: reported.level ?? decoded.level,
     clearCount: decoded.clearCount,
     clearSum: decoded.clearSum,
@@ -444,9 +470,9 @@ export class PlayRecordBuilder {
   #ticks = 0;
 
   recordClear(scoreDelta: number): void {
-    const d = toNum(scoreDelta);
+    const d = normalizeScore(scoreDelta);
     this.#clearCount += 1;
-    this.#clearSum = toNum(this.#clearSum + d);
+    this.#clearSum = normalizeScore(this.#clearSum + d);
     if (this.#clearCount === 1 || Math.abs(d) > Math.abs(this.#maxClear)) {
       this.#maxClear = d;
     }

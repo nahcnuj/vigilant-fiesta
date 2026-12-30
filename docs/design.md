@@ -95,7 +95,13 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 
 集計時の不正チェック（非厳密）は `src/play-record.ts` の `validateGameOverEvent(params)` を入口とする。
 GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
-`PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
+スコア類 (`score` / `clearSum` / `maxClear`) は 0.1 刻み (`tenth precision`) の値に正規化される。
+`isTenthPrecision` は二進浮動小数点数のノイズを許容するため、0.1 刻みからわずかにずれた
+入力（例: 0.1+0.2+0.3 の累積誤差 `0.6000000000000001`）は受け入れ、正規化後の値で
+レコード化される。
+
+`PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、
+`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
 ## テスト配置
 

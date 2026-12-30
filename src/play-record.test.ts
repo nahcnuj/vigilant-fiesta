@@ -63,6 +63,12 @@ Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
   assertEquals(parseInt(hex, 16), now);
 });
 
+Deno.test("generateUuidV7 uses real randomness for identical timestamps", () => {
+  const now = Date.UTC(2026, 11, 30, 12, 34, 56);
+  const ids = new Set(Array.from({ length: 20 }, () => generateUuidV7(now)));
+  assertEquals(ids.size, 20);
+});
+
 Deno.test("browser build targets browser platform so uuid does not pull node:crypto", async () => {
   // Without --platform browser, deno bundle resolves npm:uuid to its Node build,
   // leaving `import ... from "node:crypto"` in dist/main.js which browsers cannot load.
@@ -92,6 +98,16 @@ Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
   const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assertEquals(store.get("ochimono:player-id"), id);
+});
+
+Deno.test("getOrCreatePlayerId creates distinct ids with real randomness", () => {
+  const now = Date.UTC(2026, 0, 1);
+  const emptyStorage = () => ({
+    getItem: (_k: string) => null,
+    setItem: (_k: string, _v: string) => {},
+  });
+  const ids = new Set(Array.from({ length: 10 }, () => getOrCreatePlayerId(emptyStorage(), now)));
+  assertEquals(ids.size, 10);
 });
 
 Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {
@@ -365,6 +381,52 @@ Deno.test("PlayRecordBuilder handles decimal score deltas from division", () => 
   assertEquals(rec.clearSum, 2.2);
   assertEquals(rec.maxClear, 2.5);
   assertEquals(validatePlayRecord(rec).valid, true);
+});
+
+Deno.test("PlayRecordBuilder snapshot accepts a float-noisy final score", () => {
+  // 0.1 + 0.2 + 0.3 accumulates double error (0.6000000000000001).
+  const b = new PlayRecordBuilder();
+  b.recordClear(0.1);
+  b.recordClear(0.2);
+  b.recordClear(0.3);
+  const noisy = 0.1 + 0.2 + 0.3;
+  assertEquals(noisy, 0.6000000000000001);
+  const rec = b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: noisy, level: 1 });
+  assert(rec);
+  assertEquals(rec.score, 0.6);
+  assertEquals(rec.clearSum, 0.6);
+});
+
+Deno.test("validatePlayLog accepts a float-noisy reported score", () => {
+  const b = new PlayRecordBuilder();
+  b.recordClear(0.1);
+  b.recordClear(0.2);
+  b.recordClear(0.3);
+  const rec = b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: 0.6, level: 1 });
+  assert(rec);
+  const log = encodePlayLog(rec);
+  const noisy = 0.1 + 0.2 + 0.3;
+  const result = validatePlayLog(log, {
+    score: noisy,
+    playerId: rec.playerId,
+    level: rec.level,
+  });
+  assertEquals(result.valid, true, result.reasons.join(", "));
+});
+
+Deno.test("validatePlayRecord rejects a score that is not tenth-precision", () => {
+  const result = validatePlayRecord({
+    version: PLAY_RECORD_VERSION,
+    playerId: SAMPLE_PLAYER_ID,
+    score: 42.123,
+    level: 1,
+    clearCount: 0,
+    clearSum: 0,
+    maxClear: 0,
+    ticks: 0,
+  });
+  assertEquals(result.valid, false);
+  assert(result.reasons.includes("not_tenth_precision"));
 });
 
 Deno.test("encoded play log stays within GA4 event parameter limit", () => {
