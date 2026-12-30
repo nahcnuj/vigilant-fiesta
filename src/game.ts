@@ -8,9 +8,10 @@ import {
   findFormulas,
   hasDivisionByZero,
   isPermanentlyUnclearable,
-  totalFormulaScore,
+  totalRationalScore,
 } from "./formula.ts";
 import { spawnColumn } from "./spawn.ts";
+import { Rational } from "./rational.ts";
 
 export interface Position {
   x: number;
@@ -42,7 +43,7 @@ export class Game {
   #current: FallingPair;
   #next: FallingPair;
   #position: Position;
-  #score = 0;
+  #score: Rational = Rational.zero();
   #design: LevelDesign;
   #level = 0;
   #gameOver = false;
@@ -85,7 +86,13 @@ export class Game {
     return { ...this.#position };
   }
 
+  /** Numeric score (approximate for fractions); exact value is {@link scoreRational}. */
   get score(): number {
+    return this.#score.toNumber();
+  }
+
+  /** Exact rational score without floating-point rounding. */
+  get scoreRational(): Rational {
     return this.#score;
   }
 
@@ -133,7 +140,7 @@ export class Game {
   }
 
   private refreshDesign(): void {
-    const next = designForScore(this.#score);
+    const next = designForScore(this.score);
     if (next.level <= this.#design.level) return;
     this.#design = next;
     const prevLevel = this.#level;
@@ -217,11 +224,11 @@ export class Game {
         return;
       }
       if (matches.length === 0) break;
-      const delta = totalFormulaScore(matches);
-      this.#score += delta;
-      this.#onEvent?.({ type: "cleared", scoreDelta: delta });
+      const delta = totalRationalScore(matches);
+      this.#score = this.#score.add(delta);
+      this.#onEvent?.({ type: "cleared", scoreDelta: delta.toNumber() });
       this.refreshDesign();
-      if (this.#design.forcedGameOver.negativeScore && this.#score < 0) {
+      if (this.#design.forcedGameOver.negativeScore && this.#score.isNegative()) {
         this.emitGameOver();
         return;
       }

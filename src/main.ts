@@ -24,6 +24,7 @@ import {
 } from "./analytics.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
+import { Rational } from "./rational.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
 
@@ -106,7 +107,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${game.score}`;
+  scoreEl.textContent = `Score: ${game.scoreRational.toFractionString()}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -268,6 +269,7 @@ function makeTicker(): () => void {
 function endPlay(): void {
   audio.stopBgm();
   const finalScore = game?.score ?? 0;
+  const finalRational = game?.scoreRational ?? Rational.zero();
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -292,7 +294,17 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  resultScoreEl.textContent = `Score: ${finalScore}`;
+  const scoreText = finalRational.toFractionString();
+  const scoreDecimal = finalRational.toDecimalFixed();
+  resultScoreEl.replaceChildren();
+  resultScoreEl.append("Score: ");
+  const decimalEl = document.createElement("span");
+  decimalEl.className = "score-decimal";
+  decimalEl.textContent = scoreDecimal;
+  const fractionEl = document.createElement("span");
+  fractionEl.className = "score-fraction";
+  fractionEl.textContent = `(${scoreText})`;
+  resultScoreEl.append(decimalEl, " ", fractionEl);
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
@@ -301,7 +313,7 @@ function endPlay(): void {
       imageDataUrl: thumb,
     });
   }
-  document.title = `Score: ${finalScore} | ${DEFAULT_PAGE_TITLE}`;
+  document.title = `Score: ${scoreDecimal} | ${DEFAULT_PAGE_TITLE}`;
   btnRetry.disabled = true;
   setResultOverlayVisible(true);
 

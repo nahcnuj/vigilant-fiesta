@@ -692,3 +692,10 @@ button:disabled {
 .guide-gesture-wrap--rotateCW .guide-gesture {
   animation: guide-tap 0.9s ease-in-out infinite;
 }
+
+#result-score .score-fraction {
+  font-size: 0.9em;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+  margin-left: 0.25em;
+}
