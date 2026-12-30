@@ -43,10 +43,22 @@ const readWorkflow = async (name: string): Promise<WorkflowDoc> => {
   return parse(await Deno.readTextFile(url)) as WorkflowDoc;
 };
 
-Deno.test("deploy-pages: triggers only on main push and workflow_dispatch (never PR CI)", async () => {
+Deno.test("deploy-pages: triggers on main push, schedule and workflow_dispatch (never PR CI)", async () => {
   const wf = await readWorkflow("deploy-pages.yml");
-  assertEquals(Object.keys(wf.on).sort(), ["push", "workflow_dispatch"]);
+  assertEquals(Object.keys(wf.on).sort(), [
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]);
   assertEquals(wf.on.push, { branches: ["main"] });
+  const schedule = wf.on.schedule;
+  assert(
+    Array.isArray(schedule) && schedule.length > 0,
+    "periodic schedule is required",
+  );
+  for (const entry of schedule) {
+    assert(typeof entry.cron === "string" && entry.cron.trim() !== "");
+  }
 });
 
 Deno.test("deploy-pages: job and steps never skip a triggered run", async () => {
@@ -149,4 +161,65 @@ Deno.test("auto-merge: dispatches deploy-pages.yml on main after confirmed merge
 
   // post-merge-dispatch only fires on immediate merges and would double-dispatch.
   assertEquals(wf.jobs.enable?.with?.["post-merge-dispatch"], undefined);
+});
+
+Deno.test("deploy-pages: authenticates with WIF secrets and generates ranking.json before staging", async () => {
+  const wf = await readWorkflow("deploy-pages.yml");
+  assertEquals(wf.permissions?.["id-token"], "write");
+  const steps = wf.jobs.deploy.steps ?? [];
+
+  const authIdx = steps.findIndex((s) =>
+    s.uses?.startsWith("google-github-actions/auth@")
+  );
+  assert(authIdx >= 0, "Google auth step is required");
+  const auth = steps[authIdx];
+  assertEquals(auth.id, "auth");
+  assertEquals(auth.with?.["token_format"], "access_token");
+  assertEquals(
+    auth.with?.["workload_identity_provider"],
+    "${{ secrets.WIF_PROVIDER }}",
+  );
+  assertEquals(
+    auth.with?.["service_account"],
+    "${{ secrets.WIF_SERVICE_ACCOUNT }}",
+  );
+  assert(
+    String(auth.with?.["access_token_scopes"] ?? "").includes(
+      "https://www.googleapis.com/auth/analytics.readonly",
+    ),
+    "auth token must be scoped to read-only GA4 access",
+  );
+
+  const rankingIdx = steps.findIndex((s) =>
+    (s.run ?? "").includes("deno task ranking")
+  );
+  assert(rankingIdx > authIdx, "ranking generation must run after auth");
+  const ranking = steps[rankingIdx];
+  assertEquals(
+    ranking.env?.["GA4_PROPERTY_ID"],
+    "${{ secrets.GA4_PROPERTY_ID }}",
+  );
+  assertEquals(
+    ranking.env?.["GA4_ACCESS_TOKEN"],
+    "${{ steps.auth.outputs.access_token }}",
+  );
+
+  const stageIdx = steps.findIndex((s) => s.name === "Stage site");
+  const uploadIdx = steps.findIndex((s) =>
+    s.uses?.startsWith("actions/upload-pages-artifact@")
+  );
+  assert(
+    rankingIdx < stageIdx && stageIdx < uploadIdx,
+    "ranking.json must be generated before staging and uploading the site",
+  );
+
+  const gitignore = await Deno.readTextFile(
+    new URL("../../.gitignore", import.meta.url),
+  );
+  assert(
+    gitignore.split(/\r?\n/).some((line) =>
+      line.trim() === "public/ranking.json"
+    ),
+    ".gitignore must ignore generated public/ranking.json",
+  );
 });

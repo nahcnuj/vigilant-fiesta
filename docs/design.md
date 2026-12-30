@@ -97,12 +97,18 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
 `PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
+### ランキング集計とデプロイ
+
+`scripts/fetch-ranking.ts`（`deno task ranking`）が GA4 Data API v1beta の `runReport` を標準 `fetch` で呼び、`validateGameOverEvent` を通過した `game_over` イベントのみから `player_id` ごとの最高スコアを集計し、上位 50 件を `public/ranking.json`（`{ updatedAt, ranking }`）に書き出す。生成物は `.gitignore` 対象。
+
+`.github/workflows/deploy-pages.yml` は日次 `schedule` でも起動し、`google-github-actions/auth@v2` が `github-pages` Environment secrets の `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT` から read-only の `access_token` を発行する。`GA4_PROPERTY_ID` と発行済みトークンを env で渡し、`Stage site` より前にランキングを生成して Pages へ同梱する。ランキングの表示は非ゴール。
+
 ## テスト配置
 
 | 種類 | 置き場 | 対象 |
 |------|--------|------|
-| **Unit** | `src/**/*.test.ts` | ドメイン仕様 |
-| **Integration** | `tests/integration/` | 複数モジュール |
+| **Unit** | `src/**/*.test.ts`, `scripts/*.test.ts` | ドメイン仕様・ランキング集計 |
+| **Integration** | `tests/integration/` | 複数モジュール・ワークフロー構成 |
 | **E2E** | `tests/e2e/playthrough.mjs` | 開始 → ハードドロップのみ → 結果表示 |
 
 E2E は `?e2e=1` で数字のみのペアを使い、数式消去なしで盤面が埋まりゲームオーバーまで到達できるようにする。
