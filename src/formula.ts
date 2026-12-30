@@ -1,21 +1,28 @@
 import type { Block, Digit, Operator } from "./piece.ts";
 import type { Board } from "./board.ts";
+import { Rational, rational } from "./rational.ts";
 
 export interface FormulaMatch {
   cells: { x: number; y: number }[];
+  /** Numeric approximation of the result (for existing consumers). */
   result: number;
+  /** Exact rational result (division is not rounded to floating point). */
+  rational: Rational;
 }
 
-function evalOp(a: Digit, op: Operator, b: Digit): number {
+function evalOp(a: Digit, op: Operator, b: Digit): Rational {
+  const A = rational(a);
+  const B = rational(b);
   switch (op) {
     case "+":
-      return a + b;
+      return A.add(B);
     case "-":
-      return a - b;
+      return A.sub(B);
     case "*":
-      return a * b;
+      return A.mul(B);
     case "/":
-      return Math.trunc((a / b) * 10) / 10;
+      // Division by zero is non-finite and excluded by isFinite() below.
+      return B.isZero() ? Rational.nonFinite() : A.div(B);
   }
 }
 
@@ -52,8 +59,12 @@ function scanAxis(
       const b = cellAt(c2.x, c2.y);
       if (isNum(a) && isOp(o) && isNum(b)) {
         const result = evalOp(a.value, o.value, b.value);
-        if (Number.isFinite(result)) {
-          matches.push({ cells: [c0, c1, c2], result });
+        if (result.isFinite()) {
+          matches.push({
+            cells: [c0, c1, c2],
+            result: result.toNumber(),
+            rational: result,
+          });
         }
       }
     }
@@ -119,6 +130,11 @@ export function hasDivisionByZero(board: Board): boolean {
 
 export function totalFormulaScore(matches: FormulaMatch[]): number {
   return matches.reduce((s, m) => s + m.result, 0);
+}
+
+/** Exact rational sum of matched formulas, without floating-point rounding. */
+export function totalRationalScore(matches: FormulaMatch[]): Rational {
+  return matches.reduce((s, m) => s.add(m.rational), Rational.zero());
 }
 
 /**
