@@ -1,12 +1,13 @@
+/** Integration: Board + piece + formula + rational exact scoring. */
 import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
-import { Board } from "./board.ts";
-import { num, op } from "./piece.ts";
+import { Board } from "../../src/board.ts";
+import { num, op } from "../../src/piece.ts";
 import {
   findFormulas,
   hasDivisionByZero,
   totalRationalScore,
-} from "./formula.ts";
-import { rational } from "./rational.ts";
+} from "../../src/formula.ts";
+import { rational } from "../../src/rational.ts";
 
 Deno.test("割り算の結果は小数に丸めず rational に厳密な分数を保持する", () => {
   const board = new Board(5, 3);
