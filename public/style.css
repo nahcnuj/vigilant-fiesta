@@ -699,3 +699,47 @@ button:disabled {
   color: rgba(255, 255, 255, 0.75);
   margin-left: 0.25em;
 }
+
+#site-footer.privacy-note {
+  margin: 0.75rem auto 0;
+  padding-top: 0.75rem;
+  max-width: 30rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}
+
+#site-footer.privacy-note p {
+  margin: 0;
+}
+
+.consent-controls {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.consent-controls [hidden] {
+  display: none !important;
+}
+
+.consent-controls button {
+  font-size: 0.78rem;
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+}
+
+.privacy-note a {
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.privacy-note a:hover {
+  color: #fff;
+}
