@@ -7,7 +7,7 @@ export interface FormulaMatch {
   result: Rational;
 }
 
-function evalOp(a: Digit, op: Operator, b: Digit): Rational | null {
+function evalOp(a: Digit, op: Operator, b: Digit): Rational {
   const A = rational(a);
   const B = rational(b);
   switch (op) {
@@ -18,8 +18,8 @@ function evalOp(a: Digit, op: Operator, b: Digit): Rational | null {
     case "*":
       return A.mul(B);
     case "/":
-      if (B.isZero()) return null;
-      return A.div(B);
+      // Division by zero yields a non-finite value, filtered by isFinite().
+      return B.isZero() ? Rational.nonFinite() : A.div(B);
   }
 }
 
@@ -64,7 +64,7 @@ function scanAxis(
       const b = cellAt(c2.x, c2.y);
       if (isNum(a) && isOp(o) && isNum(b)) {
         const result = evalOp(a.value, o.value, b.value);
-        if (result !== null) {
+        if (result.isFinite()) {
           matches.push({ cells: [c0, c1, c2], result });
         }
       }

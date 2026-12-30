@@ -1,35 +1,53 @@
-/** Immutable exact rational number (bigint numerator / denominator). Denominator is always > 0. */
+/**
+ * Immutable exact rational number (bigint numerator / denominator).
+ * Finite values have denominator > 0; d === 0n represents a non-finite
+ * result (division by zero), analogous to Infinity in floating point.
+ */
 export class Rational {
   readonly n: bigint;
   readonly d: bigint;
 
   private constructor(n: bigint, d: bigint) {
-    if (d === 0n) throw new RangeError("denominator must not be 0");
-    let nn = n;
-    let dd = d;
-    if (dd < 0n) {
-      nn = -nn;
-      dd = -dd;
+    if (d < 0n) {
+      n = -n;
+      d = -d;
     }
-    if (nn === 0n) {
+    if (d === 0n) {
+      this.n = n;
+      this.d = 0n;
+      return;
+    }
+    if (n === 0n) {
       this.n = 0n;
       this.d = 1n;
       return;
     }
-    const g = gcd(abs(nn), dd);
-    this.n = nn / g;
-    this.d = dd / g;
+    const g = gcd(abs(n), d);
+    this.n = n / g;
+    this.d = d / g;
   }
 
   static of(n: number | bigint, d: number | bigint = 1): Rational {
-    return new Rational(toBigInt(n), toBigInt(d));
+    const dd = toBigInt(d);
+    if (dd === 0n) throw new RangeError("denominator must not be 0");
+    return new Rational(toBigInt(n), dd);
   }
 
   static zero(): Rational {
     return new Rational(0n, 1n);
   }
 
+  /** Non-finite result of division by zero; fails isFinite(). */
+  static nonFinite(): Rational {
+    return new Rational(1n, 0n);
+  }
+
+  isFinite(): boolean {
+    return this.d !== 0n;
+  }
+
   add(other: Rational): Rational {
+    if (!this.isFinite() || !other.isFinite()) return Rational.nonFinite();
     return new Rational(
       this.n * other.d + other.n * this.d,
       this.d * other.d,
@@ -37,6 +55,7 @@ export class Rational {
   }
 
   sub(other: Rational): Rational {
+    if (!this.isFinite() || !other.isFinite()) return Rational.nonFinite();
     return new Rational(
       this.n * other.d - other.n * this.d,
       this.d * other.d,
@@ -44,29 +63,33 @@ export class Rational {
   }
 
   mul(other: Rational): Rational {
+    if (!this.isFinite() || !other.isFinite()) return Rational.nonFinite();
     return new Rational(this.n * other.n, this.d * other.d);
   }
 
   div(other: Rational): Rational {
+    if (!this.isFinite() || !other.isFinite()) return Rational.nonFinite();
     if (other.n === 0n) throw new RangeError("division by zero");
     return new Rational(this.n * other.d, this.d * other.n);
   }
 
   isZero(): boolean {
-    return this.n === 0n;
+    return this.isFinite() && this.n === 0n;
   }
 
   isNegative(): boolean {
-    return this.n < 0n;
+    return this.isFinite() && this.n < 0n;
   }
 
   /** Numeric approximation for thresholds, analytics and legacy consumers. */
   toNumber(): number {
+    if (!this.isFinite()) return this.n < 0n ? -Infinity : Infinity;
     return Number(this.n) / Number(this.d);
   }
 
   /** "a/b" for fractions, "a" for integers. */
   toFractionString(): string {
+    if (!this.isFinite()) return this.n < 0n ? "-Infinity" : "Infinity";
     if (this.d === 1n) return String(this.n);
     return `${this.n}/${this.d}`;
   }
@@ -75,6 +98,7 @@ export class Rational {
    * Decimal string rounded to exactly `digits` places (half-up, exact arithmetic).
    */
   toDecimalFixed(digits = 2): string {
+    if (!this.isFinite()) return this.toFractionString();
     const places = Math.max(0, Math.trunc(digits));
     const sign = this.n < 0n ? "-" : "";
     const absN = abs(this.n);
@@ -99,6 +123,7 @@ export class Rational {
    * maxDigits digits after the decimal point (trailing zeros trimmed).
    */
   toDecimalString(maxDigits = 10): string {
+    if (!this.isFinite()) return this.toFractionString();
     if (this.d === 1n) return String(this.n);
     const sign = this.n < 0n ? "-" : "";
     const absN = abs(this.n);

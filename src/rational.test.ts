@@ -58,3 +58,20 @@ Deno.test("toDecimalFixed rounds exact rationals without floating point", () => 
   assertEquals(rational(1, 8).toDecimalFixed(4), "0.1250");
   assertEquals(rational(5, 2).toDecimalFixed(2), "2.50");
 });
+
+Deno.test("nonFinite represents division by zero and fails isFinite", () => {
+  const nf = Rational.nonFinite();
+  assertEquals(rational(1, 3).isFinite(), true);
+  assertEquals(nf.isFinite(), false);
+  assertEquals(nf.toNumber(), Infinity);
+  assertEquals(nf.toFractionString(), "Infinity");
+  assertEquals(nf.toDecimalFixed(2), "Infinity");
+  assertEquals(nf.toDecimalString(), "Infinity");
+  assertEquals(nf.isZero(), false);
+  assertEquals(nf.isNegative(), false);
+  assertEquals(rational(1).add(nf).isFinite(), false);
+  assertEquals(rational(1).sub(nf).isFinite(), false);
+  assertEquals(rational(1).mul(nf).isFinite(), false);
+  assertEquals(rational(1).div(nf).isFinite(), false);
+  assertEquals(nf.add(rational(1)).isFinite(), false);
+});

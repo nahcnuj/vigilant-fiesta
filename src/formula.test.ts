@@ -1,7 +1,12 @@
 import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Board } from "./board.ts";
 import { num, op } from "./piece.ts";
-import { findFormulas, totalFormulaScore, isPermanentlyUnclearable } from "./formula.ts";
+import {
+  findFormulas,
+  hasDivisionByZero,
+  isPermanentlyUnclearable,
+  totalFormulaScore,
+} from "./formula.ts";
 import { rational } from "./rational.ts";
 
 Deno.test("横方向の 数字 演算子 数字 を検出して評価する", () => {
@@ -68,6 +73,21 @@ Deno.test("割り算の結果は小数に丸めず有理数で保持する", () 
   const m = findFormulas(board);
   assertEquals(m[0].result, rational(1, 3));
   assertEquals(totalFormulaScore(m).toFractionString(), "1/3");
+});
+
+Deno.test("ゼロ除算は有限性判定で除外され、強制ゲームオーバー用に検出される", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 0, block: num(1) },
+    { x: 1, y: 0, block: op("/") },
+    { x: 2, y: 0, block: num(0) },
+    { x: 4, y: 0, block: num(6) },
+    { x: 4, y: 1, block: op("/") },
+    { x: 4, y: 2, block: num(0) },
+  ]);
+  assertEquals(findFormulas(board), []);
+  assertEquals(totalFormulaScore(findFormulas(board)), rational(0));
+  assertEquals(hasDivisionByZero(board), true);
 });
 
 Deno.test("縦方向の数式を検出する", () => {
