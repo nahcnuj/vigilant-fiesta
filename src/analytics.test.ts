@@ -5,6 +5,9 @@ import {
   sendTutorialCompletedEvent,
   sendTutorialEvent,
 } from "./analytics.ts";
+import { generateUuidV7 } from "./play-record.ts";
+
+const PLAYER_ID = generateUuidV7();
 
 type GtagCall = unknown[];
 
@@ -63,7 +66,7 @@ Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", 
   const calls = withGtag("", () =>
     sendGameOverEvent({
       score: 123,
-      playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+      playerId: PLAYER_ID,
       playLog: "v1|l2|n3|s123|m50|t99|kdeadbeef",
     })
   );
@@ -72,7 +75,7 @@ Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", 
   assertEquals(calls[0][1], "game_over");
   assertEquals(calls[0][2], {
     score: "123",
-    player_id: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    player_id: PLAYER_ID,
     play_log: "v1|l2|n3|s123|m50|t99|kdeadbeef",
   });
 });

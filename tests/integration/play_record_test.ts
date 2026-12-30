@@ -6,11 +6,12 @@ import { sendGameOverEvent } from "../../src/analytics.ts";
 import {
   PlayRecordBuilder,
   encodePlayLog,
+  generateUuidV7,
   validateGameOverEvent,
   validatePlayLog,
 } from "../../src/play-record.ts";
 
-const PLAYER_ID = "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e";
+const PLAYER_ID = generateUuidV7();
 
 Deno.test("integration: real play events produce a consistent play log", () => {
   const builder = new PlayRecordBuilder();
