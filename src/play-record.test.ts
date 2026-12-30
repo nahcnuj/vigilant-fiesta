@@ -341,37 +341,59 @@ function withGameOverGtag(fn: () => void): unknown[][] {
   return calls;
 }
 
-function legitimateCases(): Array<{ score: number; clearCount: number; ticks: number }> {
-  return [
-    { score: 0, clearCount: 0, ticks: 0 },
-    { score: 42, clearCount: 1, ticks: 5 },
-    { score: -4, clearCount: 1, ticks: 12 },
-    { score: 123.5, clearCount: 2, ticks: 3 },
-    { score: 250, clearCount: 3, ticks: 1 },
-    { score: 0, clearCount: 2, ticks: 7 },
-    { score: -0.5, clearCount: 1, ticks: 0 },
-    { score: 5000, clearCount: 1, ticks: 0 },
-    { score: 100000, clearCount: 1, ticks: 0 },
-    { score: 0, clearCount: 0, ticks: 999 },
-  ];
+/** Deterministic PRNG (mulberry32) so generated fuzz cases are reproducible. */
+function createRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
+  };
 }
 
-Deno.test("any legitimate play log can be sent to GA4 and pass validation", () => {
-  for (const c of legitimateCases()) {
-    const record = {
-      version: PLAY_RECORD_VERSION,
-      playerId: SAMPLE_PLAYER_ID,
-      score: c.score,
-      level: expectedLevelForScore(c.score),
-      clearCount: c.clearCount,
-      clearSum: c.score,
-      maxClear: c.clearCount > 0 ? Math.abs(c.score) : 0,
-      ticks: c.ticks,
-    };
+/** Generate a legitimate play record from random clear/tick sequences. */
+function generateLegitimateRecord(rng: () => number): ReturnType<PlayRecordBuilder["snapshot"]> {
+  const builder = new PlayRecordBuilder();
+  const clearCount = rng() < 0.1 ? 0 : 1 + Math.floor(rng() * 30);
+  for (let i = 0; i < clearCount; i++) {
+    // Tenth-precision score deltas in [-10000.0, +9999.9].
+    builder.recordClear((Math.floor(rng() * 200000) - 100000) / 10);
+  }
+  const ticks = Math.floor(rng() * 300);
+  for (let i = 0; i < ticks; i++) builder.recordTick();
+
+  const nowMs = Date.UTC(2026, 0, 1) + Math.floor(rng() * 365 * 24 * 3600 * 1000);
+  const playerId = generateUuidV7(nowMs, rng);
+  const score = builder.snapshot({ playerId, score: 0, level: 0 }).clearSum;
+  return builder.snapshot({
+    playerId,
+    score,
+    level: expectedLevelForScore(score),
+  });
+}
+
+/** Generate N reproducible but varied legitimate play records (fuzz cases). */
+function* generateLegitimateCases(count: number, seed: number) {
+  const rng = createRng(seed);
+  for (let i = 0; i < count; i++) {
+    yield generateLegitimateRecord(rng);
+  }
+}
+
+Deno.test("any generated legitimate play log can be sent to GA4 and pass validation", () => {
+  let generated = 0;
+  for (const record of generateLegitimateCases(200, 0x130c4a7e)) {
+    generated++;
     const validation = validatePlayRecord(record);
     assertEquals(validation.valid, true, validation.reasons.join(", "));
     const log = encodePlayLog(record);
     assert(log.length <= 100, `play log too long: ${log.length}`);
+    assertEquals(
+      checksumPlayRecord(record),
+      decodePlayLog(log)?.checksum,
+    );
     const calls = withGameOverGtag(() =>
       sendGameOverEvent({
         score: record.score,
@@ -387,4 +409,5 @@ Deno.test("any legitimate play log can be sent to GA4 and pass validation", () =
     const result = validateGameOverEvent(params);
     assertEquals(result.valid, true, result.reasons.join(", "));
   }
+  assert(generated > 100, "expected fuzz cases to be generated");
 });
