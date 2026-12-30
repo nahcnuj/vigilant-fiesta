@@ -1,0 +1,216 @@
+import { assert, assertEquals, assertMatch } from "https://deno.land/std@0.203.0/testing/asserts.ts";
+import {
+  PLAY_RECORD_VERSION,
+  PlayRecordBuilder,
+  checksumPlayRecord,
+  decodePlayLog,
+  encodePlayLog,
+  expectedLevelForScore,
+  generateUuidV7,
+  getOrCreatePlayerId,
+  validatePlayLog,
+  validatePlayRecord,
+} from "./play-record.ts";
+
+Deno.test("generateUuidV7 returns version 7 UUID", () => {
+  const id = generateUuidV7(Date.UTC(2026, 11, 30, 0, 0, 0), () => 0.5);
+  assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
+  const now = Date.UTC(2026, 11, 30, 12, 34, 56);
+  const id = generateUuidV7(now, () => 0.1);
+  const hex = id.replace(/-/g, "").slice(0, 12);
+  assertEquals(parseInt(hex, 16), now);
+});
+
+Deno.test("getOrCreatePlayerId reuses stored id", () => {
+  const store = new Map<string, string>([["ochimono:player-id", "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e"]]);
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const id = getOrCreatePlayerId(storage, 0, () => 0);
+  assertEquals(id, "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e");
+});
+
+Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1), () => 0.2);
+  assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assertEquals(store.get("ochimono:player-id"), id);
+});
+
+Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {
+  const b = new PlayRecordBuilder();
+  b.recordTick();
+  b.recordTick();
+  b.recordClear(10);
+  b.recordClear(-4);
+  const rec = b.snapshot({ playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e", score: 6, level: 1 });
+  assertEquals(rec.version, PLAY_RECORD_VERSION);
+  assertEquals(rec.score, 6);
+  assertEquals(rec.level, 1);
+  assertEquals(rec.clearCount, 2);
+  assertEquals(rec.clearSum, 6);
+  assertEquals(rec.maxClear, 10);
+  assertEquals(rec.ticks, 2);
+});
+
+Deno.test("encode/decode play log round trip", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+  };
+  const log = encodePlayLog(rec);
+  const decoded = decodePlayLog(log);
+  assert(decoded);
+  assertEquals(decoded.version, 1);
+  assertEquals(decoded.level, 2);
+  assertEquals(decoded.clearCount, 3);
+  assertEquals(decoded.clearSum, 42);
+  assertEquals(decoded.maxClear, 20);
+  assertEquals(decoded.ticks, 123);
+  assertEquals(decoded.checksum, checksumPlayRecord(rec));
+});
+
+Deno.test("validatePlayRecord accepts consistent record", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 25,
+    level: 2,
+    clearCount: 2,
+    clearSum: 25,
+    maxClear: 20,
+    ticks: 50,
+  };
+  const result = validatePlayRecord(rec);
+  assertEquals(result.valid, true);
+  assertEquals(result.reasons, []);
+});
+
+Deno.test("validatePlayRecord rejects score/sum mismatch", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 999,
+    level: 2,
+    clearCount: 2,
+    clearSum: 25,
+    maxClear: 20,
+    ticks: 50,
+  };
+  const result = validatePlayRecord(rec);
+  assertEquals(result.valid, false);
+  assert(result.reasons.includes("score_sum_mismatch"));
+});
+
+Deno.test("validatePlayLog rejects tampered checksum/score", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+  };
+  const log = encodePlayLog(rec);
+  const tampered = log.replace("|s42|", "|s999|");
+  const result = validatePlayLog(tampered, {
+    score: 999,
+    playerId: rec.playerId,
+    level: rec.level,
+  });
+  assertEquals(result.valid, false);
+  assert(result.reasons.includes("checksum_mismatch"));
+});
+
+Deno.test("validatePlayLog accepts matching score and log", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+  };
+  const log = encodePlayLog(rec);
+  const result = validatePlayLog(log, {
+    score: 42,
+    playerId: rec.playerId,
+    level: 2,
+  });
+  assertEquals(result.valid, true);
+});
+
+Deno.test("expectedLevelForScore matches known thresholds", () => {
+  assertEquals(expectedLevelForScore(0), 0);
+  assertEquals(expectedLevelForScore(9), 1);
+  assertEquals(expectedLevelForScore(10), 2);
+  assertEquals(expectedLevelForScore(50), 3);
+  assertEquals(expectedLevelForScore(250), 4);
+  assertEquals(expectedLevelForScore(1000), 5);
+  assertEquals(expectedLevelForScore(5000), 6);
+});
+
+Deno.test("PlayRecordBuilder handles decimal score deltas from division", () => {
+  const b = new PlayRecordBuilder();
+  b.recordClear(2.5);
+  b.recordClear(-0.3);
+  const rec = b.snapshot({ playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e", score: 2.2, level: 1 });
+  assertEquals(rec.clearSum, 2.2);
+  assertEquals(rec.maxClear, 2.5);
+  assertEquals(validatePlayRecord(rec).valid, true);
+});
+
+Deno.test("encoded play log stays within GA4 event parameter limit", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 1234567.8,
+    level: 99,
+    clearCount: 99999,
+    clearSum: 1234567.8,
+    maxClear: 98765.4,
+    ticks: 9999999,
+  };
+  const log = encodePlayLog(rec);
+  assert(log.length <= 100, `play log too long: ${log.length}`);
+  assertEquals(validatePlayLog(log, { score: rec.score, playerId: rec.playerId, level: rec.level }).valid, true);
+});
+
+Deno.test("validatePlayLog rejects unknown player id via checksum", () => {
+  const rec = {
+    version: 1,
+    playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+  };
+  const log = encodePlayLog(rec);
+  const result = validatePlayLog(log, {
+    score: 42,
+    playerId: "01900000-0000-7000-8000-000000000000",
+    level: 2,
+  });
+  assertEquals(result.valid, false);
+  assert(result.reasons.includes("checksum_mismatch"));
+});

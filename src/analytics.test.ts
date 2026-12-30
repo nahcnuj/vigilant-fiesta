@@ -59,6 +59,26 @@ Deno.test("sendGameOverEvent calls gtag when not e2e", () => {
   assertSingleEvent("game_over", sendGameOverEvent);
 });
 
+Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", () => {
+  const calls = withGtag("", () =>
+    sendGameOverEvent({
+      score: 123,
+      playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+      playLog: "v1|l2|n3|s123|m50|t99|kdeadbeef",
+      level: 2,
+    })
+  );
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0][0], "event");
+  assertEquals(calls[0][1], "game_over");
+  assertEquals(calls[0][2], {
+    score: 123,
+    player_id: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
+    play_log: "v1|l2|n3|s123|m50|t99|kdeadbeef",
+    level: 2,
+  });
+});
+
 Deno.test("analytics events are skipped under e2e", () => {
   for (const fn of [sendPlayEvent, sendTutorialEvent, sendTutorialCompletedEvent, sendGameOverEvent]) {
     assertEquals(withGtag("?e2e=1", fn).length, 0);
