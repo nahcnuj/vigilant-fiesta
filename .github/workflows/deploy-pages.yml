@@ -1,9 +1,13 @@
 name: Deploy Pages
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
+    branches: [main]
+  # Auto-merge pushes with GITHUB_TOKEN do not trigger push workflows, so deploy
+  # on merged PRs instead. Check out main explicitly; never run PR head code.
+  pull_request_target:
+    types: [closed]
+  workflow_dispatch:
 
 permissions:
   actions: read
@@ -17,23 +21,33 @@ concurrency:
 
 jobs:
   deploy:
-    if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Notice when PR was closed without merge
+        if: github.event_name == 'pull_request_target' && !github.event.pull_request.merged
+        run: echo "Pull request was closed without merge; nothing to deploy."
+      - uses: actions/checkout@v7
+        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         with:
-          name: site
-          path: _site
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ github.event.workflow_run.id }}
+          ref: main
+      - uses: denoland/setup-deno@v2
+        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
+        with:
+          deno-version: "2.x"
+      - name: Build and stage site
+        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
+        run: |
+          deno task build
+          mkdir -p _site/dist
+          cp dist/main.js _site/dist/
+          cp -a public/. _site/
       - uses: actions/upload-pages-artifact@v5
+        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         with:
           path: _site
       - id: deployment
+        if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.merged }}
         uses: actions/deploy-pages@v5
