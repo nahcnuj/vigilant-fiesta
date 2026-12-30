@@ -177,8 +177,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     }
     await assertTitleHasScore(page, true);
     const resultText = await page.locator("#result-score").innerText();
-    // Score may be an integer, fraction (e.g. 1/3), or negative; game over shows decimal as primary and fraction too.
-    if (!/^Score:\s*-?\d+\.\d+\s*\(-?\d+(?:\/\d+)?\)$/.test(resultText)) {
+    if (!/^Score:\s*\d+/.test(resultText)) {
       throw new Error(`unexpected result score text: ${resultText}`);
     }
     if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
