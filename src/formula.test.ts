@@ -88,6 +88,16 @@ Deno.test("ゼロ除算は有限性判定で除外され、強制ゲームオー
   assertEquals(findFormulas(board), []);
   assertEquals(totalFormulaScore(findFormulas(board)), rational(0));
   assertEquals(hasDivisionByZero(board), true);
+
+  // 同じ行のゼロ除算以外の数式はそのまま検出される
+  board.placeBlocks([
+    { x: 0, y: 2, block: num(5) },
+    { x: 1, y: 2, block: op("/") },
+    { x: 2, y: 2, block: num(2) },
+  ]);
+  const matches = findFormulas(board);
+  assertEquals(matches.length, 1);
+  assertEquals(matches[0].result, rational(5, 2));
 });
 
 Deno.test("縦方向の数式を検出する", () => {
