@@ -42,6 +42,16 @@ Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
   assertEquals(parseInt(hex, 16), now);
 });
 
+Deno.test("browser build targets browser platform so uuid does not pull node:crypto", async () => {
+  // Without --platform browser, deno bundle resolves npm:uuid to its Node build,
+  // leaving `import ... from "node:crypto"` in dist/main.js which browsers cannot load.
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../deno.json", import.meta.url)),
+  ) as { tasks?: Record<string, string> };
+  const buildTask = config.tasks?.build ?? "";
+  assertMatch(buildTask, /deno bundle .*--platform browser\b/);
+});
+
 Deno.test("getOrCreatePlayerId reuses stored id", () => {
   const store = new Map<string, string>([["ochimono:player-id", "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e"]]);
   const storage = {

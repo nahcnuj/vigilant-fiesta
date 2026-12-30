@@ -31,6 +31,7 @@ src/input/
 ```
 
 ビルド: `deno task build` → `dist/main.js`。
+`deno bundle --platform browser` でブラウザ向けにバンドルする（`npm:uuid` 等が `exports.browser` を使い、Web Crypto `crypto.getRandomValues` を用いるブラウザビルドに解決されるようにし、`node:crypto` 等の Node 組み込みモジュールの import が残るのを防ぐ）。
 
 ## 画面フロー
 

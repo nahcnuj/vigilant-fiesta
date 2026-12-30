@@ -1,6 +1,6 @@
 {
   "imports": {
-    "playwright": "npm:playwright@1.66.0"
+    "playwright": "npm:playwright@1.66.1"
   },
   "compilerOptions": {
     "lib": ["deno.ns", "deno.window", "dom", "dom.iterable", "esnext"],
@@ -11,7 +11,7 @@
     "test:unit": "deno test --allow-read --allow-net src/",
     "test:integration": "deno test --allow-read --allow-net tests/integration/",
     "test:e2e": "deno test -A --no-check tests/e2e/",
-    "build": "deno bundle --allow-import src/main.ts -o dist/main.js",
+    "build": "deno bundle --platform browser --allow-import src/main.ts -o dist/main.js",
     "dev": "deno task build && npx --yes serve .",
     "check": "deno check src/"
   },
