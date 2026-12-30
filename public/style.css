@@ -699,3 +699,22 @@ button:disabled {
   color: rgba(255, 255, 255, 0.75);
   margin-left: 0.25em;
 }
+
+.privacy-note {
+  margin: 0.75rem auto 0;
+  max-width: 22rem;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}
+
+.privacy-note a {
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.privacy-note a:hover {
+  color: #fff;
+}
