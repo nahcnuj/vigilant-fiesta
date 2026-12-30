@@ -3,7 +3,7 @@ import { buildShareText, dataUrlToFile } from "./social-share.ts";
 import { rational } from "./rational.ts";
 
 Deno.test("buildShareText formats score to two decimal places with URL and hashtag", () => {
-  const text = buildShareText(123.456, "https://example.com/");
+  const text = buildShareText(rational(123456, 1000), "https://example.com/");
   assertEquals(
     text,
     "スコアは 123.46 でした。 https://example.com/ #MathchThree",
@@ -11,7 +11,7 @@ Deno.test("buildShareText formats score to two decimal places with URL and hasht
 });
 
 Deno.test("buildShareText formats integer score to two decimal places", () => {
-  const text = buildShareText(0, "https://example.com/");
+  const text = buildShareText(rational(0), "https://example.com/");
   assertEquals(
     text,
     "スコアは 0.00 でした。 https://example.com/ #MathchThree",
