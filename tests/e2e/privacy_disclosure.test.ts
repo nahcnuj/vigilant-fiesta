@@ -190,6 +190,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       );
       return {
         scrollY: window.scrollY,
+        atBottomOfApp: el.parentElement?.lastElementChild === el,
         top: rect.top,
         bottom: rect.bottom,
         vh,
@@ -202,6 +203,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       };
     });
     if (!state) throw new Error(`privacy footer missing on ${screen}`);
+    if (!state.atBottomOfApp) {
+      throw new Error(`privacy footer HTML must remain at the bottom on ${screen}`);
+    }
     if (state.scrollY !== 0) {
       throw new Error(
         `expected no scrolling on ${screen}, got ${state.scrollY}`,

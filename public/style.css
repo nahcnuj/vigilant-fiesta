@@ -19,6 +19,8 @@ body {
   margin: 0 auto;
   width: min(100%, 40rem);
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 #site-header {
@@ -701,9 +703,11 @@ button:disabled {
 }
 
 #site-footer.privacy-note {
+  order: -1;
   position: sticky;
   top: 0;
   z-index: 30;
+  width: 100%;
   margin: 0 auto 0.5rem;
   padding: 0.5rem 0.75rem;
   max-width: 40rem;
