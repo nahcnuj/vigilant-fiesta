@@ -7,6 +7,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   const { chromium } = await import("playwright");
 
   const GA_ID = "G-RMH8Q8RB96";
+  const GA_SCRIPT_URL =
+    `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
   const DATA_USE_URL =
     "https://policies.google.com/technologies/partner-sites?hl=ja";
   const OPT_OUT_URL = "https://tools.google.com/dlpage/gaoptout?hl=ja";
@@ -163,6 +165,69 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     return state.text;
   }
 
+  function trackGaRequests(page: any): string[] {
+    const urls: string[] = [];
+    page.on("request", (req: any) => {
+      const url: string = req.url();
+      if (url.startsWith("https://www.googletagmanager.com/gtag/js")) {
+        urls.push(url);
+      }
+    });
+    return urls;
+  }
+
+  async function assertGaInactive(
+    page: any,
+    requests: string[],
+  ): Promise<void> {
+    if (requests.length !== 0) {
+      throw new Error(
+        `GA script must not be requested before consent: ${requests.join(", ")}`,
+      );
+    }
+    const state = await page.evaluate((id: string) => {
+      const w = globalThis as any;
+      const layer = w.dataLayer;
+      // gtag pushes `arguments` objects into dataLayer.
+      return {
+        configured: Array.isArray(layer) &&
+          layer.some((entry: any) =>
+            entry && entry[0] === "config" && entry[1] === id
+          ),
+        hasGtag: typeof w.gtag !== "undefined",
+      };
+    }, GA_ID);
+    if (state.configured) {
+      throw new Error("GA config must not be pushed before consent");
+    }
+    if (state.hasGtag) {
+      throw new Error("gtag must not be defined before consent");
+    }
+  }
+
+  async function assertGaActive(page: any, requests: string[]): Promise<void> {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && !requests.includes(GA_SCRIPT_URL)) {
+      await sleep(50);
+    }
+    if (!requests.includes(GA_SCRIPT_URL)) {
+      throw new Error(
+        `GA script must be requested after consent (${GA_SCRIPT_URL}), got: ${requests.join(", ")}`,
+      );
+    }
+    await page.waitForFunction((id: string) => {
+      const layer = (globalThis as any).dataLayer;
+      return Array.isArray(layer) &&
+        layer.some((entry: any) => entry && entry[0] === "config" && entry[1] === id);
+    }, GA_ID, { timeout: 10_000 });
+    const hasGtag = await page.evaluate(
+      () => typeof (globalThis as any).gtag === "function",
+    );
+    if (!hasGtag) {
+      throw new Error("gtag must be available after consent");
+    }
+  }
+
   async function pressKey(page: any, key: string): Promise<void> {
     await page.evaluate((key: string) => {
       globalThis.dispatchEvent(
@@ -189,30 +254,20 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   }
 
   Deno.test({
-    name: "privacy: GA4 runs on the page and the disclosure links work",
+    name: "privacy: GA4 fires only after consent and the disclosure links work",
     sanitizeResources: false,
     sanitizeOps: false,
     async fn() {
       await withServer(4180, async (ORIGIN, browser) => {
         const context = await newOfflineContext(browser, ORIGIN);
         const page = await context.newPage();
+        const gaRequests = trackGaRequests(page);
         await page.goto(`${ORIGIN}/index.html?e2e=1`, {
           waitUntil: "domcontentloaded",
           timeout: 30_000,
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
-
-        const gaConfigured = await page.evaluate((id: string) => {
-          const layer = (globalThis as any).dataLayer;
-          // gtag pushes `arguments` objects into dataLayer.
-          return Array.isArray(layer) &&
-            layer.some((entry: any) =>
-              entry && entry[0] === "config" && entry[1] === id
-            );
-        }, GA_ID);
-        if (!gaConfigured) {
-          throw new Error(`GA4 must be configured for ${GA_ID}`);
-        }
+        await assertGaInactive(page, gaRequests);
 
         const landmark = page.getByRole("contentinfo", {
           name: "プライバシー情報",
@@ -268,6 +323,87 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             );
           }
           await popup.close();
+        }
+
+        await page.locator("#consent-accept").click({ timeout: 10_000 });
+        await assertGaActive(page, gaRequests);
+
+        await page.reload({
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await assertGaActive(page, gaRequests);
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name: "privacy: declining consent keeps the GA4 tag inactive",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4183, async (ORIGIN, browser) => {
+        const context = await newOfflineContext(browser, ORIGIN);
+        const page = await context.newPage();
+        const gaRequests = trackGaRequests(page);
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await assertGaInactive(page, gaRequests);
+
+        await page.locator("#consent-decline").click({ timeout: 10_000 });
+        const status = await page.locator("#consent-status").innerText();
+        if (!status.includes("無効")) {
+          throw new Error(`declined state must be shown, got: ${status}`);
+        }
+        await assertGaInactive(page, gaRequests);
+
+        await page.reload({
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await assertGaInactive(page, gaRequests);
+
+        await page.locator("#consent-accept").click({ timeout: 10_000 });
+        await assertGaActive(page, gaRequests);
+
+        await page.locator("#consent-decline").click({ timeout: 10_000 });
+        const revoked = await page.locator("#consent-status").innerText();
+        if (!revoked.includes("無効")) {
+          throw new Error(`revoking consent must disable analytics, got: ${revoked}`);
+        }
+        const consentUpdates = await page.evaluate(
+          () =>
+            ((globalThis as any).dataLayer || []).filter(
+              (entry: any) => entry && entry[0] === "consent" &&
+                entry[1] === "update",
+            ),
+        );
+        if (
+          !consentUpdates.some(
+            (entry: any) => entry[2]?.analytics_storage === "denied",
+          )
+        ) {
+          throw new Error("revoking consent must update GA consent to denied");
+        }
+        await page.locator("#consent-accept").click({ timeout: 10_000 });
+        if (
+          !(await page.evaluate(
+            () =>
+              ((globalThis as any).dataLayer || []).some(
+                (entry: any) =>
+                  entry && entry[0] === "consent" &&
+                  entry[1] === "update" &&
+                  entry[2]?.analytics_storage === "granted",
+              ),
+          ))
+        ) {
+          throw new Error("re-granting consent must update GA consent to granted");
         }
         await context.close();
       });
