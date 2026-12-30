@@ -7,7 +7,7 @@ export interface FormulaMatch {
   result: Rational;
 }
 
-function evalOp(a: Digit, op: Operator, b: Digit): Rational {
+function evalOp(a: Digit, op: Operator, b: Digit): Rational | null {
   const A = rational(a);
   const B = rational(b);
   switch (op) {
@@ -18,7 +18,7 @@ function evalOp(a: Digit, op: Operator, b: Digit): Rational {
     case "*":
       return A.mul(B);
     case "/":
-      // division by zero is handled by game-over rule; caller should guard.
+      if (B.isZero()) return null;
       return A.div(B);
   }
 }
@@ -63,10 +63,10 @@ function scanAxis(
       const o = cellAt(c1.x, c1.y);
       const b = cellAt(c2.x, c2.y);
       if (isNum(a) && isOp(o) && isNum(b)) {
-        // Skip division by zero in normal evaluation; it is a forced game-over case.
-        if (isDivisionByZeroTriple(a, o, b)) continue;
         const result = evalOp(a.value, o.value, b.value);
-        matches.push({ cells: [c0, c1, c2], result });
+        if (result !== null) {
+          matches.push({ cells: [c0, c1, c2], result });
+        }
       }
     }
   }
@@ -102,7 +102,9 @@ export function hasDivisionByZero(board: Board): boolean {
 
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x + 2 < board.width; x++) {
-      if (isDivisionByZeroTriple(cellAt(x, y), cellAt(x + 1, y), cellAt(x + 2, y))) {
+      if (
+        isDivisionByZeroTriple(cellAt(x, y), cellAt(x + 1, y), cellAt(x + 2, y))
+      ) {
         return true;
       }
     }
@@ -110,7 +112,9 @@ export function hasDivisionByZero(board: Board): boolean {
 
   for (let x = 0; x < board.width; x++) {
     for (let y = 0; y + 2 < board.height; y++) {
-      if (isDivisionByZeroTriple(cellAt(x, y), cellAt(x, y + 1), cellAt(x, y + 2))) {
+      if (
+        isDivisionByZeroTriple(cellAt(x, y), cellAt(x, y + 1), cellAt(x, y + 2))
+      ) {
         return true;
       }
     }
