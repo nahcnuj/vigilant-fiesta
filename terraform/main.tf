@@ -38,7 +38,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   attribute_condition = "assertion.repository == '${local.full_repo}'"
 
   oidc {
-    issuer_uri = "https://githubusercontent.com"
+    issuer_uri = "https://token.actions.githubusercontent.com"
   }
 }
 
