@@ -21,7 +21,8 @@ export const RANKING_SIZE = 50;
 export const DEFAULT_OUTPUT_PATH = "public/ranking.json";
 
 export interface Ga4DimensionValue {
-  value: string;
+  /** Omitted by proto3 JSON when the dimension value is an empty string. */
+  value?: string;
 }
 
 export interface Ga4Row {
@@ -126,8 +127,8 @@ export function buildRanking(
   >();
 
   for (const row of rows) {
-    const [playerId, scoreStr, playLog] = row.dimensionValues.map((v) =>
-      v.value
+    const [playerId, scoreStr, playLog] = (row?.dimensionValues ?? []).map(
+      (v) => v?.value ?? "",
     );
     const result = validateGameOverEvent({
       player_id: playerId,
@@ -156,7 +157,8 @@ export function buildRanking(
       (a, b) =>
         b.score - a.score ||
         b.level - a.level ||
-        a.playerId.localeCompare(b.playerId),
+        // Code-unit comparison keeps tie order independent of ICU locale.
+        (a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0),
     )
     .slice(0, maxEntries)
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
@@ -205,8 +207,8 @@ export async function fetchGa4Rows(
     if (!res.ok) {
       throw new Error(`GA4 Data API error: ${res.status} ${await res.text()}`);
     }
-    const data = await res.json() as Ga4RunReportResponse;
-    const page = data.rows ?? [];
+    const data = (await res.json()) as Ga4RunReportResponse | null;
+    const page = Array.isArray(data?.rows) ? data.rows : [];
     rows.push(...page);
     if (page.length < body.limit) break;
     offset += page.length;

@@ -172,6 +172,61 @@ Deno.test("buildRanking caps entries at 50 and ranks them from 1", () => {
   assertEquals(ranking[49].score, 11);
 });
 
+Deno.test("buildRanking breaks score ties by level desc then playerId code units", () => {
+  const pA = playerIdAt(10);
+  const pB = playerIdAt(20);
+  const pHigherLevel = playerIdAt(30);
+  const baseLevel = expectedLevelForScore(10);
+
+  const rows = [
+    ga4Row(10, pB, baseLevel),
+    ga4Row(10, pA, baseLevel),
+    ga4Row(10, pHigherLevel, baseLevel + 2),
+  ];
+
+  const expected = [
+    {
+      rank: 1,
+      playerId: pHigherLevel,
+      score: 10,
+      level: baseLevel + 2,
+    },
+    { rank: 2, playerId: pA, score: 10, level: baseLevel },
+    { rank: 3, playerId: pB, score: 10, level: baseLevel },
+  ];
+  assertEquals(buildRanking(rows), expected);
+  assertEquals(buildRanking([...rows].reverse()), expected);
+});
+
+Deno.test("buildRanking skips rows with omitted dimensionValues or value", () => {
+  const p1 = playerIdAt(1);
+  const valid = ga4Row(12, p1);
+  const missingScoreValue = {
+    dimensionValues: [
+      { value: p1 },
+      {},
+      valid.dimensionValues[2],
+      { value: "/vigilant-fiesta/" },
+    ],
+  };
+
+  const ranking = buildRanking([
+    valid,
+    { dimensionValues: [{ value: "10" }] },
+    { dimensionValues: undefined } as unknown as Ga4Row,
+    missingScoreValue,
+  ]);
+
+  assertEquals(ranking, [
+    {
+      rank: 1,
+      playerId: p1,
+      score: 12,
+      level: expectedLevelForScore(12),
+    },
+  ]);
+});
+
 Deno.test("createRankingFile / formatRankingFile emit updatedAt and ranking JSON", () => {
   const p1 = playerIdAt(1);
   const updatedAt = "2026-12-30T00:00:00.000Z";
@@ -261,4 +316,39 @@ Deno.test("generateRankingFile writes the aggregated JSON to the output path", a
   assertMatch(writtenContent, /"rank": 1/);
   assertEquals(file.ranking[0].playerId, p1);
   assertEquals(file.ranking[0].score, 15);
+});
+
+Deno.test("generateRankingFile emits ranking: [] when GA4 omits rows", async () => {
+  const fetchImpl = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ rowCount: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    )) as typeof fetch;
+  let writtenContent = "";
+
+  const file = await generateRankingFile({
+    propertyId: "123",
+    accessToken: "token",
+    fetchImpl,
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    writeFile: (_path, content) => {
+      writtenContent = content;
+      return Promise.resolve();
+    },
+  });
+
+  assertEquals(file, {
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    ranking: [],
+  });
+  assertEquals(
+    writtenContent,
+    JSON.stringify(
+      { updatedAt: "2026-12-30T00:00:00.000Z", ranking: [] },
+      null,
+      2,
+    ) + "\n",
+  );
 });
