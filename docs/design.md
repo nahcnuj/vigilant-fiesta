@@ -101,7 +101,7 @@ GA4 から取得した文字列パラメータをそのまま渡せ、`score` �
 
 `scripts/fetch-ranking.ts`（`deno task ranking`）が GA4 Data API v1beta の `runReport` を標準 `fetch` で呼び（`limit: 10000` のオフセットページネーション対応）、`validateGameOverEvent` を通過した `game_over` イベントのみから `player_id` ごとの最高スコアを集計し、上位 50 件を `public/ranking.json`（`{ updatedAt, ranking }`）に書き出す。生成物は `.gitignore` 対象。並び順はスコア降順・レベル降順・`playerId` のコード単位昇順で決定的に決まる。proto3 JSON で空文字の `DimensionValue.value` や `rows`・`dimensionValues` が省略されても例外にせず、欠落行は検証で除外し、`rows` 省略時は `ranking: []` の正常な JSON を出力する。
 
-`.github/workflows/deploy-pages.yml` は日次 `schedule` でも起動し、`google-github-actions/auth@v2` が `github-pages` Environment secrets の `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT` から read-only の `access_token` を発行する。`GA4_PROPERTY_ID` と発行済みトークンを env で渡し、`Stage site` より前にランキングを生成して Pages へ同梱する。ランキングの表示は非ゴール。
+`.github/workflows/deploy-pages.yml` は 10 分ごとの `schedule` でも起動し、`google-github-actions/auth@v2` が `github-pages` Environment secrets の `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT` から read-only の `access_token` を発行する。`GA4_PROPERTY_ID` と発行済みトークンを env で渡し、`Stage site` より前にランキングを生成して Pages へ同梱する。ランキングの表示は非ゴール。
 
 ## テスト配置
 

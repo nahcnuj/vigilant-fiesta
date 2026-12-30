@@ -359,3 +359,10 @@ Deno.test("generateRankingFile emits ranking: [] when GA4 omits rows", async () 
     ) + "\n",
   );
 });
+
+Deno.test("fetch-ranking.ts keeps internal interfaces unexported", async () => {
+  const text = await Deno.readTextFile(
+    new URL("./fetch-ranking.ts", import.meta.url),
+  );
+  assertEquals(/^\s*export\s+(interface|type)\s/m.test(text), false);
+});

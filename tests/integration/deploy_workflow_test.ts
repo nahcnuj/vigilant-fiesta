@@ -56,9 +56,7 @@ Deno.test("deploy-pages: triggers on main push, schedule and workflow_dispatch (
     Array.isArray(schedule) && schedule.length > 0,
     "periodic schedule is required",
   );
-  for (const entry of schedule) {
-    assert(typeof entry.cron === "string" && entry.cron.trim() !== "");
-  }
+  assertEquals(schedule, [{ cron: "*/10 * * * *" }]);
 });
 
 Deno.test("deploy-pages: job and steps never skip a triggered run", async () => {
