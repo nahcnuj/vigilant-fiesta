@@ -703,14 +703,14 @@ button:disabled {
 }
 
 #site-footer.privacy-note {
-  order: -1;
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  width: 100%;
-  margin: 0 auto 0.5rem;
-  padding: 0.5rem 0.75rem;
-  max-width: 40rem;
+  position: fixed;
+  bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(calc(100% - 1.5rem), 40rem);
+  margin: 0;
+  padding: 0.4rem 0.65rem;
   background: rgba(15, 20, 25, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -727,12 +727,11 @@ button:disabled {
 }
 
 .consent-controls {
-  margin-top: 0.35rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .consent-controls p {
@@ -745,9 +744,22 @@ button:disabled {
 }
 
 .consent-controls button {
-  font-size: 0.72rem;
-  padding: 0.3rem 0.85rem;
+  font-size: 0.7rem;
+  padding: 0.25rem 0.65rem;
   border-radius: 8px;
+}
+
+.privacy-details {
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  max-height: min(50vh, 16rem);
+  overflow-y: auto;
+  text-align: left;
+}
+
+.privacy-details[hidden] {
+  display: none !important;
 }
 
 .privacy-note a {
