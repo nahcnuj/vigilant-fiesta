@@ -202,6 +202,76 @@ Deno.test("encodePlayLog rejects unvalidated record objects", () => {
   );
 });
 
+Deno.test("PlayRecord brand is non-enumerable and not copied by spread or assign", () => {
+  const rec = sampleRecord();
+  const copiedKeys = Reflect.ownKeys({ ...rec });
+  assertEquals(copiedKeys.length, 8);
+  const assigned = Object.assign({}, rec);
+  assertEquals(Reflect.ownKeys(assigned).length, 8);
+});
+
+Deno.test("encodePlayLog rejects tampered or unfrozen clones carrying a copied brand", () => {
+  const rec = sampleRecord();
+  assertThrows(
+    () => encodePlayLog({ ...rec, score: 999 }),
+    TypeError,
+  );
+  const assignedTampered = Object.assign({}, rec, { clearSum: 999 });
+  assertThrows(
+    () => encodePlayLog(assignedTampered),
+    TypeError,
+  );
+  const symbols = Object.getOwnPropertySymbols(rec);
+  assertEquals(symbols.length, 1);
+  const forged: Record<PropertyKey, unknown> = {
+    version: rec.version,
+    playerId: rec.playerId,
+    score: 999,
+    level: rec.level,
+    clearCount: rec.clearCount,
+    clearSum: 999,
+    maxClear: rec.maxClear,
+    ticks: rec.ticks,
+  };
+  forged[symbols[0]] = true;
+  assertThrows(
+    () => encodePlayLog(forged as unknown as PlayRecord),
+    TypeError,
+  );
+});
+
+Deno.test("validatePlayRecord rejects maxClear inconsistent with a single clear", () => {
+  const result = validatePlayRecord({
+    version: PLAY_RECORD_VERSION,
+    playerId: SAMPLE_PLAYER_ID,
+    score: 42,
+    level: 2,
+    clearCount: 1,
+    clearSum: 42,
+    maxClear: 5,
+    ticks: 10,
+  });
+  assertEquals(result.valid, false);
+  assertEquals(result.record, undefined);
+  assert(result.reasons.includes("max_clear_mismatch"), result.reasons.join(", "));
+});
+
+Deno.test("validatePlayRecord rejects maxClear too small for the clear sum", () => {
+  const result = validatePlayRecord({
+    version: PLAY_RECORD_VERSION,
+    playerId: SAMPLE_PLAYER_ID,
+    score: 100,
+    level: 2,
+    clearCount: 2,
+    clearSum: 100,
+    maxClear: 30,
+    ticks: 10,
+  });
+  assertEquals(result.valid, false);
+  assertEquals(result.record, undefined);
+  assert(result.reasons.includes("max_clear_too_small"), result.reasons.join(", "));
+});
+
 Deno.test("validatePlayRecord rejects score/sum mismatch", () => {
   const rec = {
     version: 1,

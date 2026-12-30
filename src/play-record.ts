@@ -52,13 +52,16 @@ function isPlayRecord(value: unknown): value is PlayRecord {
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as { [VALID_PLAY_RECORD]?: unknown })[VALID_PLAY_RECORD] === true
+    Object.isFrozen(value) &&
+    Object.prototype.hasOwnProperty.call(value, VALID_PLAY_RECORD) &&
+    (value as { [VALID_PLAY_RECORD]?: unknown })[VALID_PLAY_RECORD] === true &&
+    validatePlayRecord(value as unknown as RawPlayRecord).valid
   );
 }
 
 /** Construct a valid record from validated fields only; no type assertion needed. */
 function validatedPlayRecord(fields: RawPlayRecord): PlayRecord {
-  return Object.freeze({
+  const record: RawPlayRecord & { [VALID_PLAY_RECORD]: true } = {
     version: fields.version,
     playerId: fields.playerId,
     score: fields.score,
@@ -67,8 +70,16 @@ function validatedPlayRecord(fields: RawPlayRecord): PlayRecord {
     clearSum: fields.clearSum,
     maxClear: fields.maxClear,
     ticks: fields.ticks,
-    [VALID_PLAY_RECORD]: true as const,
+    [VALID_PLAY_RECORD]: true,
+  };
+  // Non-enumerable brand: spread / Object.assign must not copy it to other objects.
+  Object.defineProperty(record, VALID_PLAY_RECORD, {
+    value: true,
+    enumerable: false,
+    configurable: false,
+    writable: false,
   });
+  return Object.freeze(record);
 }
 
 export interface PlayLogSummary {
@@ -234,8 +245,13 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     // a non-zero score with clears must have some non-zero max clear
     reasons.push("max_clear_missing");
   }
-  if (Math.abs(maxClear) > Math.abs(clearSum) && clearCount <= 1) {
-    reasons.push("max_clear_exceeds_sum");
+  if (clearCount === 1 && Math.abs(maxClear - clearSum) > 1e-9) {
+    // a single clear is itself the largest-magnitude clear
+    reasons.push("max_clear_mismatch");
+  }
+  if (clearCount > 0 && Math.abs(clearSum) > clearCount * Math.abs(maxClear) + 1e-9) {
+    // no single clear can exceed the largest single-clear magnitude
+    reasons.push("max_clear_too_small");
   }
   if (Math.abs(score) > clearCount * 100000) reasons.push("score_implausible");
   if (level < 0 || level > MAX_LEVEL) reasons.push("level_implausible");
