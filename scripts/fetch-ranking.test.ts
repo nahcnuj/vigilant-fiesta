@@ -23,16 +23,14 @@ import {
   fetchGa4Rows,
   formatRankingFile,
   GA4_API_HOST,
-  type Ga4Row,
   generateRankingFile,
-  type RunReportRequest,
 } from "./fetch-ranking.ts";
 
 function ga4Row(
   score: number,
   playerId: string,
   level: number = expectedLevelForScore(score),
-): Ga4Row {
+) {
   const result = validatePlayRecord({
     version: PLAY_RECORD_VERSION,
     playerId,
@@ -58,12 +56,19 @@ function playerIdAt(index: number): string {
   return generateUuidV7(Date.UTC(2026, 0, 1) + index * 1000);
 }
 
-function mockFetch(responses: Ga4Row[][]): {
-  calls: { url: string; init?: RequestInit; body: RunReportRequest }[];
+function mockFetch(responses: ReturnType<typeof ga4Row>[][]): {
+  calls: {
+    url: string;
+    init?: RequestInit;
+    body: ReturnType<typeof buildRunReportRequest>;
+  }[];
   fetchImpl: typeof fetch;
 } {
-  const calls: { url: string; init?: RequestInit; body: RunReportRequest }[] =
-    [];
+  const calls: {
+    url: string;
+    init?: RequestInit;
+    body: ReturnType<typeof buildRunReportRequest>;
+  }[] = [];
   let index = 0;
   const fetchImpl = (
     input: RequestInfo | URL,
@@ -73,7 +78,9 @@ function mockFetch(responses: Ga4Row[][]): {
     calls.push({
       url: String(input),
       init,
-      body: JSON.parse(String(init?.body)) as RunReportRequest,
+      body: JSON.parse(String(init?.body)) as ReturnType<
+        typeof buildRunReportRequest
+      >,
     });
     return Promise.resolve(
       new Response(JSON.stringify({ rows }), {
@@ -213,7 +220,7 @@ Deno.test("buildRanking skips rows with omitted dimensionValues or value", () =>
   const ranking = buildRanking([
     valid,
     { dimensionValues: [{ value: "10" }] },
-    { dimensionValues: undefined } as unknown as Ga4Row,
+    { dimensionValues: undefined } as unknown as ReturnType<typeof ga4Row>,
     missingScoreValue,
   ]);
 

@@ -20,28 +20,28 @@ export const MAX_REPORT_ROWS = 250_000;
 export const RANKING_SIZE = 50;
 export const DEFAULT_OUTPUT_PATH = "public/ranking.json";
 
-export interface Ga4DimensionValue {
+interface Ga4DimensionValue {
   /** Omitted by proto3 JSON when the dimension value is an empty string. */
   value?: string;
 }
 
-export interface Ga4Row {
+interface Ga4Row {
   dimensionValues: Ga4DimensionValue[];
 }
 
-export interface Ga4RunReportResponse {
+interface Ga4RunReportResponse {
   rows?: Ga4Row[];
   rowCount?: number;
 }
 
-export interface DimensionFilterExpression {
+interface DimensionFilterExpression {
   filter: {
     fieldName: string;
     stringFilter: { matchType: string; value: string };
   };
 }
 
-export interface RunReportRequest {
+interface RunReportRequest {
   dateRanges: { startDate: string; endDate: string }[];
   dimensions: { name: string }[];
   metrics: { name: string }[];
@@ -50,26 +50,26 @@ export interface RunReportRequest {
   offset: number;
 }
 
-export interface RankingEntry {
+interface RankingEntry {
   rank: number;
   playerId: string;
   score: number;
   level: number;
 }
 
-export interface RankingFile {
+interface RankingFile {
   updatedAt: string;
   ranking: RankingEntry[];
 }
 
-export interface FetchGa4RowsOptions {
+interface FetchGa4RowsOptions {
   propertyId: string;
   accessToken: string;
   fetchImpl?: typeof fetch;
   apiHost?: string;
 }
 
-export interface GenerateRankingOptions extends FetchGa4RowsOptions {
+interface GenerateRankingOptions extends FetchGa4RowsOptions {
   outputPath?: string;
   updatedAt?: string;
   rankingSize?: number;
