@@ -65,7 +65,6 @@ Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", 
       score: 123,
       playerId: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
       playLog: "v1|l2|n3|s123|m50|t99|kdeadbeef",
-      level: 2,
     })
   );
   assertEquals(calls.length, 1);
@@ -75,7 +74,6 @@ Deno.test("sendGameOverEvent sends score/player_id/play_log custom dimensions", 
     score: "123",
     player_id: "018f3b6e-8f2a-7b2c-9d3e-4f5a6b7c8d9e",
     play_log: "v1|l2|n3|s123|m50|t99|kdeadbeef",
-    level: "2",
   });
 });
 

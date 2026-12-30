@@ -282,7 +282,6 @@ function endPlay(): void {
   playEnded = true;
   audio.stopBgm();
   const finalScore = game?.score ?? 0;
-  const finalLevel = game?.level ?? 0;
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -293,14 +292,13 @@ function endPlay(): void {
   const record = playRecord?.snapshot({
     playerId,
     score: finalScore,
-    level: finalLevel,
+    level: game?.level ?? 0,
   });
   if (record) {
     sendGameOverEvent({
       score: record.score,
       playerId: record.playerId,
       playLog: encodePlayLog(record),
-      level: record.level,
     });
   } else {
     sendGameOverEvent();

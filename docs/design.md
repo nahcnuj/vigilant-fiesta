@@ -83,7 +83,6 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 | `score` | 最終スコア |
 | `player_id` | UUIDv7（`localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
 | `play_log` | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内） |
-| `level` | 最終レベル（ログにも埋め込まれる） |
 
 `play_log` の形式:
 `v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>|k<checksum>`

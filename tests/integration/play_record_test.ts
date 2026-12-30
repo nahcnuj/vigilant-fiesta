@@ -115,7 +115,6 @@ Deno.test("integration: GA4 game_over dimensions pass validation for real play",
       score: record.score,
       playerId: record.playerId,
       playLog: encodePlayLog(record),
-      level: record.level,
     });
     assert(eventParams);
     for (const value of Object.values(eventParams)) {
@@ -126,7 +125,6 @@ Deno.test("integration: GA4 game_over dimensions pass validation for real play",
         score?: string;
         player_id?: string;
         play_log?: string;
-        level?: string;
       }).valid,
       true,
     );

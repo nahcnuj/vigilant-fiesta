@@ -43,12 +43,10 @@ export interface GameOverEventPayload {
   playerId: string;
   /** Compact play log for consistency verification. */
   playLog: string;
-  /** Final level (also encoded in play log; sent for convenience). */
-  level?: number;
 }
 
 /** Fire a GA `game_over` event when a game ends.
- *  When payload is provided, sends score/player_id/play_log/level as string
+ *  When payload is provided, sends score/player_id/play_log as string
  *  parameters so GA4 registers them as event-scoped custom dimensions.
  */
 export function sendGameOverEvent(payload?: GameOverEventPayload): void {
@@ -60,7 +58,6 @@ export function sendGameOverEvent(payload?: GameOverEventPayload): void {
     score: String(payload.score),
     player_id: payload.playerId,
     play_log: payload.playLog,
-    ...(payload.level === undefined ? {} : { level: String(payload.level) }),
   });
 }
 
