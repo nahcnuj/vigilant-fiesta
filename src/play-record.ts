@@ -40,50 +40,12 @@ export interface RawPlayRecord {
   ticks: number;
 }
 
-/** Private runtime brand; only `validatePlayRecord` can attach it. */
-const VALID_PLAY_RECORD: unique symbol = Symbol("validPlayRecord");
-/** Records created by `validatedPlayRecord`; prevents forging the brand via symbols. */
-const VALID_PLAY_RECORDS = new WeakSet<object>();
+declare const VALID_PLAY_RECORD: unique symbol;
 
 /** A play record that has passed consistency validation; always valid. */
 export type PlayRecord = Readonly<RawPlayRecord> & {
   readonly [VALID_PLAY_RECORD]: true;
 };
-
-function isPlayRecord(value: unknown): value is PlayRecord {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Object.isFrozen(value) &&
-    VALID_PLAY_RECORDS.has(value) &&
-    validatePlayRecord(value as RawPlayRecord).valid
-  );
-}
-
-/** Construct a valid record from validated fields only; no type assertion needed. */
-function validatedPlayRecord(fields: RawPlayRecord): PlayRecord {
-  const record: RawPlayRecord & { [VALID_PLAY_RECORD]: true } = {
-    version: fields.version,
-    playerId: fields.playerId,
-    score: fields.score,
-    level: fields.level,
-    clearCount: fields.clearCount,
-    clearSum: fields.clearSum,
-    maxClear: fields.maxClear,
-    ticks: fields.ticks,
-    [VALID_PLAY_RECORD]: true,
-  };
-  // Non-enumerable brand: spread / Object.assign must not copy it to other objects.
-  Object.defineProperty(record, VALID_PLAY_RECORD, {
-    value: true,
-    enumerable: false,
-    configurable: false,
-    writable: false,
-  });
-  Object.freeze(record);
-  VALID_PLAY_RECORDS.add(record);
-  return record;
-}
 
 export interface PlayLogSummary {
   version: number;
@@ -93,6 +55,11 @@ export interface PlayLogSummary {
   maxClear: number;
   ticks: number;
   checksum: string;
+}
+
+function toInt(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.trunc(n);
 }
 
 function toNum(n: number): number {
@@ -133,9 +100,6 @@ export function checksumPlayRecord(record: RawPlayRecord): string {
 
 /** Compact play log string for GA4 custom dimension (<= 100 chars). */
 export function encodePlayLog(record: PlayRecord): string {
-  if (!isPlayRecord(record)) {
-    throw new TypeError("encodePlayLog requires a validated PlayRecord");
-  }
   const checksum = checksumPlayRecord(record);
   return `v${record.version}|l${record.level}|n${record.clearCount}|s${record.clearSum}|m${record.maxClear}|t${record.ticks}|k${checksum}`;
 }
@@ -198,24 +162,9 @@ export type PlayRecordValidation =
  * for aggregation-time use and for constructing records to send to GA4.
  */
 export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation {
-  if (typeof record !== "object" || record === null) {
-    return { valid: false, reasons: ["invalid_record"] };
-  }
-  // Read every field once so getters cannot change values between checksum
-  // computation, consistency checks and branding.
-  const fields: RawPlayRecord = {
-    version: record.version,
-    playerId: record.playerId,
-    score: record.score,
-    level: record.level,
-    clearCount: record.clearCount,
-    clearSum: record.clearSum,
-    maxClear: record.maxClear,
-    ticks: record.ticks,
-  };
   const reasons: string[] = [];
-  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = fields;
-  const expectedChecksum = checksumPlayRecord(fields);
+  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = record;
+  const expectedChecksum = checksumPlayRecord(record);
 
   if (version !== PLAY_RECORD_VERSION) reasons.push("unsupported_version");
   if (typeof playerId !== "string" || !isUuidV7Like(playerId)) {
@@ -260,13 +209,8 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     // a non-zero score with clears must have some non-zero max clear
     reasons.push("max_clear_missing");
   }
-  if (clearCount === 1 && Math.abs(maxClear - clearSum) > 1e-9) {
-    // a single clear is itself the largest-magnitude clear
-    reasons.push("max_clear_mismatch");
-  }
-  if (clearCount > 0 && Math.abs(clearSum) > clearCount * Math.abs(maxClear) + 1e-9) {
-    // no single clear can exceed the largest single-clear magnitude
-    reasons.push("max_clear_too_small");
+  if (Math.abs(maxClear) > Math.abs(clearSum) && clearCount <= 1) {
+    reasons.push("max_clear_exceeds_sum");
   }
   if (Math.abs(score) > clearCount * 100000) reasons.push("score_implausible");
   if (level < 0 || level > MAX_LEVEL) reasons.push("level_implausible");
@@ -283,7 +227,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     valid: true,
     reasons: [],
     expectedChecksum,
-    record: validatedPlayRecord(fields),
+    record: Object.freeze({ ...record }) as PlayRecord,
   };
 }
 

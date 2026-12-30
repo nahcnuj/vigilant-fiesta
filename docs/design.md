@@ -82,7 +82,7 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 | パラメータ | 内容 |
 |------------|------|
 | `score` | 最終スコア |
-| `player_id` | UUIDv7（`npm:uuid` で生成し `localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
+| `player_id` | UUIDv7（`localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
 | `play_log` | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内） |
 
 `play_log` の形式:
@@ -95,7 +95,7 @@ GA4 管理画面でイベントスコープのカスタムディメンジョン�
 
 集計時の不正チェック（非厳密）は `src/play-record.ts` の `validateGameOverEvent(params)` を入口とする。
 GA4 から取得した文字列パラメータをそのまま渡せ、`score` と `clearSum` の一致・チェックサム・基本的な妥当性を検証して `valid` と `reasons` を返す（集計処理自体は非ゴール）。
-`PlayRecord` は検証を通過した値のみに付与される非列挙の実行時ブランド付き凍結型であり、`maxClear` と `clearCount`/`clearSum` の整合（`clearCount === 1` では `maxClear === clearSum`、常に `|clearSum| <= clearCount * |maxClear|`）も検証する。検証時は全フィールドを 1 回だけ読み取ってスナップショットし、チェックサム・整合検証・ブランド付与で同じ値を使う。さらに生成済みレコードをモジュール内の `WeakSet` に登録し、`encodePlayLog` はブランドシンボルの偽造・余計なプロパティ/accessor・非凍結・整合性を欠くオブジェクトを拒否する。`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
+`PlayRecord` は検証を通過した値のみに付与されるブランド型であり、`PlayRecordBuilder.snapshot()` も整合しない状態では `null` を返す。
 
 ## テスト配置
 
