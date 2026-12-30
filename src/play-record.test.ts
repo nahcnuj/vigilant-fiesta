@@ -1,4 +1,9 @@
-import { assert, assertEquals, assertMatch } from "https://deno.land/std@0.203.0/testing/asserts.ts";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertThrows,
+} from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { sendGameOverEvent } from "./analytics.ts";
 import {
   PLAY_RECORD_VERSION,
@@ -58,6 +63,12 @@ Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
   assertEquals(parseInt(hex, 16), now);
 });
 
+Deno.test("generateUuidV7 uses real randomness for identical timestamps", () => {
+  const now = Date.UTC(2026, 11, 30, 12, 34, 56);
+  const ids = new Set(Array.from({ length: 20 }, () => generateUuidV7(now)));
+  assertEquals(ids.size, 20);
+});
+
 Deno.test("browser build targets browser platform so uuid does not pull node:crypto", async () => {
   // Without --platform browser, deno bundle resolves npm:uuid to its Node build,
   // leaving `import ... from "node:crypto"` in dist/main.js which browsers cannot load.
@@ -87,6 +98,16 @@ Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
   const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assertEquals(store.get("ochimono:player-id"), id);
+});
+
+Deno.test("getOrCreatePlayerId creates distinct ids with real randomness", () => {
+  const now = Date.UTC(2026, 0, 1);
+  const emptyStorage = () => ({
+    getItem: (_k: string) => null,
+    setItem: (_k: string, _v: string) => {},
+  });
+  const ids = new Set(Array.from({ length: 10 }, () => getOrCreatePlayerId(emptyStorage(), now)));
+  assertEquals(ids.size, 10);
 });
 
 Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {
@@ -140,6 +161,45 @@ Deno.test("validatePlayRecord accepts consistent record", () => {
   assertEquals(result.valid, true);
   assertEquals(result.reasons, []);
   assertEquals(result.record, rec);
+});
+
+Deno.test("validatePlayRecord returns a frozen PlayRecord with only validated fields", () => {
+  const raw = {
+    ...sampleRecord(),
+    // Extra untrusted property must not be carried into the validated record.
+    injected: true,
+  };
+  const result = validatePlayRecord(raw);
+  assert(result.valid);
+  assert(result.record);
+  assert(Object.isFrozen(result.record));
+  assertEquals(Object.keys(result.record).sort(), [
+    "clearCount",
+    "clearSum",
+    "level",
+    "maxClear",
+    "playerId",
+    "score",
+    "ticks",
+    "version",
+  ]);
+});
+
+Deno.test("encodePlayLog rejects unvalidated record objects", () => {
+  const raw = {
+    version: PLAY_RECORD_VERSION,
+    playerId: SAMPLE_PLAYER_ID,
+    score: 42,
+    level: 2,
+    clearCount: 3,
+    clearSum: 42,
+    maxClear: 20,
+    ticks: 123,
+  };
+  assertThrows(
+    () => encodePlayLog(raw as unknown as PlayRecord),
+    TypeError,
+  );
 });
 
 Deno.test("validatePlayRecord rejects score/sum mismatch", () => {
