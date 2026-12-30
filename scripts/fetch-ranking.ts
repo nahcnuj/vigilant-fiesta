@@ -78,6 +78,7 @@ interface RankingEntry {
   playerId: string;
   score: number;
   level: number;
+  playedAt: string;
 }
 
 interface RankingWeek {
@@ -203,6 +204,7 @@ export function buildRunReportRequest(
       { name: "customEvent:play_log" },
       { name: "pagePath" },
       { name: "date" },
+      { name: "dateHourMinute" },
     ],
     metrics: [{ name: "eventCount" }],
     dimensionFilter: {
@@ -234,6 +236,7 @@ export function buildRunReportRequest(
 /**
  * Extract the best valid score per player and return the top entries.
  * Invalid or tampered rows are dropped via `validateGameOverEvent`.
+ * Tie-break: score desc, playedAt asc (older first, same score), level desc, playerId asc.
  */
 export function buildRanking(
   rows: readonly Ga4Row[],
@@ -241,13 +244,13 @@ export function buildRanking(
 ): RankingEntry[] {
   const bestByPlayer = new Map<
     string,
-    { playerId: string; score: number; level: number }
+    { playerId: string; score: number; level: number; playedAt: string }
   >();
 
   for (const row of rows) {
-    const [playerId, scoreStr, playLog] = (row?.dimensionValues ?? []).map(
-      (v) => v?.value ?? "",
-    );
+    const dims = (row?.dimensionValues ?? []).map((v) => v?.value ?? "");
+    const [playerId, scoreStr, playLog] = dims;
+    const playedAt = formatGa4DateHourMinute(dims[5] ?? "") ?? "";
     const result = validateGameOverEvent({
       player_id: playerId,
       score: scoreStr,
@@ -257,27 +260,36 @@ export function buildRanking(
 
     const { record } = result;
     const prev = bestByPlayer.get(record.playerId);
-    if (
-      !prev ||
+    const isBetter = !prev ||
       record.score > prev.score ||
-      (record.score === prev.score && record.level > prev.level)
-    ) {
+      (record.score === prev.score && (
+        (playedAt !== "" &&
+          (prev.playedAt === "" || playedAt < prev.playedAt)) ||
+        (playedAt === prev.playedAt && record.level > prev.level)
+      ));
+    if (isBetter) {
       bestByPlayer.set(record.playerId, {
         playerId: record.playerId,
         score: record.score,
         level: record.level,
+        playedAt,
       });
     }
   }
 
   return [...bestByPlayer.values()]
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        b.level - a.level ||
-        // Code-unit comparison keeps tie order independent of ICU locale.
-        (a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0),
-    )
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      // Same score: older play first (issue requirement).
+      if (a.playedAt !== b.playedAt) {
+        if (a.playedAt === "") return 1;
+        if (b.playedAt === "") return -1;
+        return a.playedAt < b.playedAt ? -1 : 1;
+      }
+      if (b.level !== a.level) return b.level - a.level;
+      // Code-unit comparison keeps tie order independent of ICU locale.
+      return a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0;
+    })
     .slice(0, maxEntries)
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
 }
@@ -286,6 +298,17 @@ function ga4DateToYmd(value: string): string | null {
   // GA4 returns date as YYYYMMDD.
   if (!/^\d{8}$/.test(value)) return null;
   return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+}
+
+function formatGa4DateHourMinute(value: string): string | null {
+  // GA4 returns dateHourMinute as YYYYMMDDHHmm (minute precision).
+  if (!/^\d{12}$/.test(value)) return null;
+  const y = value.slice(0, 4);
+  const mo = value.slice(4, 6);
+  const d = value.slice(6, 8);
+  const h = value.slice(8, 10);
+  const mi = value.slice(10, 12);
+  return `${y}/${mo}/${d} ${h}:${mi}:00`;
 }
 
 function rowInWindow(row: Ga4Row, window: WeekWindow): boolean {
