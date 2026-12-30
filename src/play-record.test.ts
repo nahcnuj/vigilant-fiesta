@@ -2,7 +2,6 @@ import { assert, assertEquals, assertMatch } from "https://deno.land/std@0.203.0
 import { sendGameOverEvent } from "./analytics.ts";
 import {
   PLAY_RECORD_VERSION,
-  PlayRecord,
   PlayRecordBuilder,
   checksumPlayRecord,
   decodePlayLog,
@@ -48,6 +47,16 @@ Deno.test("generateUuidV7 encodes timestamp in first 48 bits", () => {
   const id = generateUuidV7(now, () => 0.1);
   const hex = id.replace(/-/g, "").slice(0, 12);
   assertEquals(parseInt(hex, 16), now);
+});
+
+Deno.test("browser build targets browser platform so uuid does not pull node:crypto", async () => {
+  // Without --platform browser, deno bundle resolves npm:uuid to its Node build,
+  // leaving `import ... from "node:crypto"` in dist/main.js which browsers cannot load.
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../deno.json", import.meta.url)),
+  ) as { tasks?: Record<string, string> };
+  const buildTask = config.tasks?.build ?? "";
+  assertMatch(buildTask, /deno bundle .*--platform browser\b/);
 });
 
 Deno.test("getOrCreatePlayerId reuses stored id", () => {
@@ -349,99 +358,70 @@ function withGameOverGtag(fn: () => void): unknown[][] {
   return calls;
 }
 
-/** Fixed legitimate cases: clear deltas and tick counts. */
-function legitimateCases(): Array<{ deltas: number[]; ticks: number }> {
-  return [
-    { deltas: [], ticks: 0 },
-    { deltas: [42], ticks: 5 },
-    { deltas: [-4], ticks: 12 },
-    { deltas: [63.5, 60], ticks: 3 },
-    { deltas: [250], ticks: 1 },
-    { deltas: [5, -5], ticks: 7 },
-    { deltas: [0, 0], ticks: 4 },
-    { deltas: [-0.5], ticks: 0 },
-    { deltas: [5000], ticks: 0 },
-    { deltas: [100000], ticks: 0 },
-    { deltas: [], ticks: 999 },
-  ];
-}
-
-/** Deterministic PRNG (mulberry32) for fuzz cases. */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
+/** Deterministic PRNG (mulberry32) so generated fuzz cases are reproducible. */
+function createRng(seed: number): () => number {
+  let state = seed >>> 0;
   return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
   };
 }
 
-const FUZZ_DELTAS = [-2.5, -1.5, -0.5, 0, 0.5, 1.5, 2.5];
-
-/** Build a legitimate record from clear deltas (PlayRecordBuilder semantics) and ticks. */
-function recordFromDeltas(deltas: number[], ticks: number, playerId: string): PlayRecord {
-  let sum = 0;
-  let maxClear = 0;
-  for (let i = 0; i < deltas.length; i++) {
-    const d = deltas[i];
-    if (i === 0 || Math.abs(d) > Math.abs(maxClear)) maxClear = d;
-    sum = Math.round((sum + d) * 10) / 10;
+/** Generate a legitimate play record from random clear/tick sequences. */
+function generateLegitimateRecord(rng: () => number): ReturnType<PlayRecordBuilder["snapshot"]> {
+  const builder = new PlayRecordBuilder();
+  const clearCount = rng() < 0.1 ? 0 : 1 + Math.floor(rng() * 30);
+  for (let i = 0; i < clearCount; i++) {
+    // Tenth-precision score deltas in [-10000.0, +9999.9].
+    builder.recordClear((Math.floor(rng() * 200000) - 100000) / 10);
   }
-  return {
-    version: PLAY_RECORD_VERSION,
+  const ticks = Math.floor(rng() * 300);
+  for (let i = 0; i < ticks; i++) builder.recordTick();
+
+  const nowMs = Date.UTC(2026, 0, 1) + Math.floor(rng() * 365 * 24 * 3600 * 1000);
+  const playerId = generateUuidV7(nowMs, rng);
+  const score = builder.snapshot({ playerId, score: 0, level: 0 }).clearSum;
+  return builder.snapshot({
     playerId,
-    score: sum,
-    level: expectedLevelForScore(sum),
-    clearCount: deltas.length,
-    clearSum: sum,
-    maxClear,
-    ticks,
-  };
+    score,
+    level: expectedLevelForScore(score),
+  });
 }
 
-/** Generate one random legitimate record (fuzz). */
-function fuzzRecord(rng: () => number, playerId: string): PlayRecord {
-  const count = Math.floor(rng() * 4);
-  const deltas: number[] = [];
+/** Generate N reproducible but varied legitimate play records (fuzz cases). */
+function* generateLegitimateCases(count: number, seed: number) {
+  const rng = createRng(seed);
   for (let i = 0; i < count; i++) {
-    deltas.push(FUZZ_DELTAS[Math.floor(rng() * FUZZ_DELTAS.length)]);
+    yield generateLegitimateRecord(rng);
   }
-  return recordFromDeltas(deltas, Math.floor(rng() * 20), playerId);
 }
 
-/** Send a play record's log to GA4 (with a gtag stub) and validate the event params. */
-function assertPlayLogSendableToGa4(record: PlayRecord): void {
-  const validation = validatePlayRecord(record);
-  assertEquals(validation.valid, true, validation.reasons.join(", "));
-  const log = encodePlayLog(record);
-  assert(log.length <= 100, `play log too long: ${log.length}`);
-  const calls = withGameOverGtag(() =>
-    sendGameOverEvent({
-      score: record.score,
-      playerId: record.playerId,
-      playLog: log,
-    })
-  );
-  assertEquals(calls.length, 1);
-  const params = calls[0][2] as Parameters<typeof validateGameOverEvent>[0];
-  for (const value of Object.values(params ?? {})) {
-    assertEquals(typeof value, "string");
-  }
-  const result = validateGameOverEvent(params);
-  assertEquals(result.valid, true, result.reasons.join(", "));
-}
-
-Deno.test("any legitimate play log can be sent to GA4 and pass validation", () => {
-  for (const c of legitimateCases()) {
-    assertPlayLogSendableToGa4(recordFromDeltas(c.deltas, c.ticks, SAMPLE_PLAYER_ID));
-  }
-});
-
-Deno.test("fuzz: any generated legitimate play log can be sent to GA4 and pass validation", () => {
-  const rng = mulberry32(0x5eed1234);
-  for (let i = 0; i < 100; i++) {
-    assertPlayLogSendableToGa4(fuzzRecord(rng, SAMPLE_PLAYER_ID));
+Deno.test("any generated legitimate play log can be sent to GA4 and pass validation", () => {
+  for (const record of generateLegitimateCases(200, 0x130c4a7e)) {
+    const validation = validatePlayRecord(record);
+    assertEquals(validation.valid, true, validation.reasons.join(", "));
+    const log = encodePlayLog(record);
+    assert(log.length <= 100, `play log too long: ${log.length}`);
+    assertEquals(
+      checksumPlayRecord(record),
+      decodePlayLog(log)?.checksum,
+    );
+    const calls = withGameOverGtag(() =>
+      sendGameOverEvent({
+        score: record.score,
+        playerId: record.playerId,
+        playLog: log,
+      })
+    );
+    assertEquals(calls.length, 1);
+    const params = calls[0][2] as Parameters<typeof validateGameOverEvent>[0];
+    for (const value of Object.values(params ?? {})) {
+      assertEquals(typeof value, "string");
+    }
+    const result = validateGameOverEvent(params);
+    assertEquals(result.valid, true, result.reasons.join(", "));
   }
 });
