@@ -550,6 +550,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             options: { viewport: { width: 1366, height: 768 } },
           },
           {
+            name: "wide desktop 1920x1032",
+            options: { viewport: { width: 1920, height: 1032 } },
+          },
+          {
             name: "mobile 390x844",
             options: {
               hasTouch: true,
