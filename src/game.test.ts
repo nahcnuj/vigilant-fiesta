@@ -381,27 +381,35 @@ Deno.test("rotateCW blocked does not emit rotated", () => {
 });
 
 Deno.test("ルール改定はゲーム開始時の now で固定されプレイ中に切り替わらない", () => {
-  // Two rule sets: baseline and a revised one that starts at level 1 immediately.
-  // We simulate a "next week" boundary by constructing with now after effective date.
-  // Game fixes its rule set at start, so mid-session refresh uses the same `now`.
-  const before = new Date("2027-01-02T12:00:00+09:00"); // before next rule
-  const after = new Date("2027-01-03T12:00:00+09:00"); // after next rule
+  const baseline = designForLevel(0);
+  // Revised rule: start at level 2 (score threshold 0) so it is distinguishable.
+  const revised = { ...baseline, level: 2, scoreThreshold: 0 };
+  const schedule = [
+    { effectiveFrom: "2020-01-01", designs: [baseline] },
+    { effectiveFrom: "2027-01-03", designs: [revised] }, // next-week start (JST)
+  ];
 
-  const gBefore = new Game(8, 10, { now: before, rng: () => 0.4 });
-  const gAfter = new Game(8, 10, { now: after, rng: () => 0.4 });
-
-  // Both start at score 0 with the same baseline schedule (only baseline exists now),
-  // so levels are identical; the key property is the game keeps using its start `now`.
-  assertEquals(gBefore.level, 0);
-  assertEquals(gAfter.level, 0);
-
-  // Force a score increase on the 'before' game and confirm it evaluates against its own now.
-  gBefore.seedBlocks([
+  // Started before the effective date: uses baseline for the whole session.
+  const before = new Game(8, 10, {
+    now: new Date("2027-01-02T12:00:00+09:00"),
+    schedule,
+    rng: () => 0.4,
+  });
+  assertEquals(before.level, 0);
+  before.seedBlocks([
     { x: 0, y: 9, block: num(5) },
     { x: 1, y: 9, block: op("*") },
     { x: 2, y: 9, block: num(5) },
   ]);
-  gBefore.hardDrop();
-  // score became 25 -> level 2 under baseline schedule, regardless of wall-clock.
-  assertEquals(gBefore.level >= 2, true);
+  before.hardDrop();
+  // Score increased, but the rule set stays the one selected at start (baseline).
+  assertEquals(before.level, 0);
+
+  // Started on/after the effective date: uses revised rule.
+  const after = new Game(8, 10, {
+    now: new Date("2027-01-03T00:00:00+09:00"),
+    schedule,
+    rng: () => 0.4,
+  });
+  assertEquals(after.level, 2);
 });
