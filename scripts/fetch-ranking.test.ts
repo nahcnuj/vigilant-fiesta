@@ -30,16 +30,26 @@ import {
   getWeekWindowContaining,
 } from "./fetch-ranking.ts";
 
+function jstDateTimeMs(dateHourMinute: string): number {
+  // dateHourMinute is YYYYMMDDHHmm in JST.
+  const y = dateHourMinute.slice(0, 4);
+  const mo = dateHourMinute.slice(4, 6);
+  const d = dateHourMinute.slice(6, 8);
+  const h = dateHourMinute.slice(8, 10);
+  const mi = dateHourMinute.slice(10, 12);
+  return Date.parse(`${y}-${mo}-${d}T${h}:${mi}:00+09:00`);
+}
+
 function ga4Row(
   score: number,
   playerId: string,
   level: number = expectedLevelForScore(score),
   date = "20261230",
-  dateHourMinute = "202612301200",
+  dateHourMinute = `${date}1200`,
   startedAtMs?: number,
 ) {
   const result = validatePlayRecord({
-    version: startedAtMs === undefined ? 1 : PLAY_RECORD_VERSION,
+    version: PLAY_RECORD_VERSION,
     playerId,
     score,
     level,
@@ -47,7 +57,7 @@ function ga4Row(
     clearSum: score,
     maxClear: score,
     ticks: 10,
-    ...(startedAtMs === undefined ? {} : { startedAtMs }),
+    startedAtMs: startedAtMs ?? jstDateTimeMs(dateHourMinute),
   });
   assert(result.valid, result.reasons.join(", "));
   return {
@@ -56,8 +66,6 @@ function ga4Row(
       { value: String(score) },
       { value: encodePlayLog(result.record) },
       { value: "/vigilant-fiesta/" },
-      { value: date },
-      { value: dateHourMinute },
     ],
   };
 }
@@ -156,8 +164,6 @@ Deno.test("buildRunReportRequest filters game_over on the game's page path with 
       "customEvent:score",
       "customEvent:play_log",
       "pagePath",
-      "date",
-      "dateHourMinute",
     ],
   );
   assertEquals(req.metrics, [{ name: "eventCount" }]);
@@ -210,8 +216,6 @@ Deno.test("buildRanking keeps the best valid score per player, sorted descending
       { value: "999999" },
       validRow.dimensionValues[2],
       validRow.dimensionValues[3],
-      { value: "20261230" },
-      { value: "202612301000" },
     ],
   };
 
@@ -227,8 +231,6 @@ Deno.test("buildRanking keeps the best valid score per player, sorted descending
         { value: "(not set)" },
         { value: "(not set)" },
         { value: "/vigilant-fiesta/" },
-        { value: "20261230" },
-        { value: "202612301000" },
       ],
     },
     { dimensionValues: [] },
@@ -348,18 +350,19 @@ Deno.test("buildWeeklyRankings buckets by play start time when crossing week bou
   );
 });
 
-Deno.test("buildWeeklyRankings falls back to event date for legacy v1 rows", () => {
+Deno.test("buildWeeklyRankings ignores rows without a valid startedAtMs", () => {
   const p1 = playerIdAt(1);
   const windows = getRecentWeekWindows(WEDNESDAY_JST, 4);
-  // Legacy v1 row without startedAtMs -> uses GA4 event date.
-  const rows = [
-    ga4Row(10, p1, expectedLevelForScore(10), "20261220", "202612201500"),
-  ];
+  const rows = [{
+    dimensionValues: [
+      { value: p1 },
+      { value: "10" },
+      { value: `v1|l2|n1|s10|m10|t1|k${"0".repeat(8)}` },
+      { value: "/vigilant-fiesta/" },
+    ],
+  }];
   const weekly = buildWeeklyRankings(rows, windows);
-  assertEquals(
-    weekly[1].ranking.map((r) => [r.playerId, r.score, r.playedAt]),
-    [[p1, 10, "2026/12/20 15:00:00"]],
-  );
+  for (const week of weekly) assertEquals(week.ranking, []);
 });
 
 Deno.test("buildRanking orders same score by playedAt ascending (older first)", () => {

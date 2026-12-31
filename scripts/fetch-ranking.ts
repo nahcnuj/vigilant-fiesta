@@ -203,8 +203,6 @@ export function buildRunReportRequest(
       { name: "customEvent:score" },
       { name: "customEvent:play_log" },
       { name: "pagePath" },
-      { name: "date" },
-      { name: "dateHourMinute" },
     ],
     metrics: [{ name: "eventCount" }],
     dimensionFilter: {
@@ -258,9 +256,7 @@ export function buildRanking(
     if (!result.valid) continue;
 
     const { record } = result;
-    const playedAt = record.startedAtMs === undefined
-      ? formatGa4DateHourMinute(dims[5] ?? "") ?? ""
-      : formatJstDateTime(new Date(record.startedAtMs));
+    const playedAt = formatJstDateTime(new Date(record.startedAtMs));
     const prev = bestByPlayer.get(record.playerId);
     const isBetter = !prev ||
       record.score > prev.score ||
@@ -296,32 +292,12 @@ export function buildRanking(
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
 }
 
-function ga4DateToYmd(value: string): string | null {
-  // GA4 returns date as YYYYMMDD.
-  if (!/^\d{8}$/.test(value)) return null;
-  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
-}
-
-function formatGa4DateHourMinute(value: string): string | null {
-  // GA4 returns dateHourMinute as YYYYMMDDHHmm (minute precision).
-  if (!/^\d{12}$/.test(value)) return null;
-  const y = value.slice(0, 4);
-  const mo = value.slice(4, 6);
-  const d = value.slice(6, 8);
-  const h = value.slice(8, 10);
-  const mi = value.slice(10, 12);
-  return `${y}/${mo}/${d} ${h}:${mi}:00`;
-}
-
 function rowPlayStartDate(row: Ga4Row): string | null {
-  // Prefer the play start time embedded in the checksummed play_log (v2+),
-  // so a play crossing a week boundary is counted in the week it started.
-  // Legacy v1 rows without a start time fall back to the GA4 event date.
+  // Use the play start time embedded in the checksummed play_log so a play
+  // crossing a week boundary is counted in the week it started.
   const decoded = decodePlayLog(row?.dimensionValues?.[2]?.value ?? "");
-  if (decoded?.startedAtMs !== undefined) {
-    return formatGa4Date(new Date(decoded.startedAtMs));
-  }
-  return ga4DateToYmd(row?.dimensionValues?.[4]?.value ?? "");
+  if (!decoded) return null;
+  return formatGa4Date(new Date(decoded.startedAtMs));
 }
 
 function rowInWindow(row: Ga4Row, window: WeekWindow): boolean {
