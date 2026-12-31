@@ -142,6 +142,35 @@ button:disabled {
   margin: 0;
 }
 
+@keyframes score-pop {
+  0% {
+    transform: scale(1);
+    color: #fff;
+    text-shadow: none;
+  }
+  35% {
+    transform: scale(1.14);
+    color: #9fe870;
+    text-shadow: 0 0 14px rgba(159, 232, 112, 0.8);
+  }
+  100% {
+    transform: scale(1);
+    color: #fff;
+    text-shadow: none;
+  }
+}
+
+#score.score-pop {
+  transform-origin: left center;
+  animation: score-pop 0.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #score.score-pop {
+    animation: none;
+  }
+}
+
 #next-panel {
   text-align: center;
   display: flex;

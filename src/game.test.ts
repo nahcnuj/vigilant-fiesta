@@ -2,7 +2,7 @@ import {
   assert,
   assertEquals,
 } from "https://deno.land/std@0.203.0/testing/asserts.ts";
-import { Game } from "./game.ts";
+import { Game, type GameEvent } from "./game.ts";
 import { FallingPair, num, op } from "./piece.ts";
 import { designForScore } from "./level-design.ts";
 import { rational } from "./rational.ts";
@@ -294,6 +294,30 @@ Deno.test("onEvent: moved rotated locked cleared levelup gameover", () => {
   assert(events.includes("locked"));
   assert(events.includes("cleared"));
   assert(events.includes("levelup"));
+});
+
+Deno.test("onEvent: cleared は消去セルと厳密なスコア差分をエフェクト向けに渡す", () => {
+  const events: GameEvent[] = [];
+  const game = new Game(8, 10, {
+    current: pair(num(9), num(9)),
+    next: pair(num(9), num(9)),
+    onEvent: (ev) => events.push(ev),
+  });
+  game.seedBlocks([
+    { x: 0, y: 9, block: num(1) },
+    { x: 1, y: 9, block: op("/") },
+    { x: 2, y: 9, block: num(3) },
+  ]);
+  game.hardDrop();
+  const clear = events.find((e) => e.type === "cleared");
+  assert(clear && clear.type === "cleared");
+  assertEquals(clear.scoreDelta, 1 / 3);
+  assertEquals(clear.scoreRational, rational(1, 3));
+  assertEquals(
+    clear.cells.map((c) => [c.x, c.y]),
+    [[0, 9], [1, 9], [2, 9]],
+  );
+  assertEquals(clear.cells.map((c) => c.block), [num(1), op("/"), num(3)]);
 });
 
 Deno.test("onEvent: constructor gameover", () => {

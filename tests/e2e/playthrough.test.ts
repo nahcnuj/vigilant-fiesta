@@ -305,6 +305,58 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     },
   });
 
+  Deno.test({
+    name: "clear effects: formula clear pops score and animates canvas",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4176, async (ORIGIN, browser) => {
+        const page = await browser.newPage();
+        const errors = attachErrorCollectors(page);
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await page.locator("#btn-start").click({ timeout: 15_000 });
+        await page.waitForSelector("#game-container canvas", {
+          timeout: 30_000,
+        });
+        await completeGuideKeyboard(page);
+
+        // ?e2e=1 uses a deterministic RNG (pairs of "+" and "5"):
+        // place [5, +] and then [5] next to it to clear "5 + 5 = 10".
+        await pressKey(page, "ArrowDown");
+        for (let i = 0; i < 3; i++) await pressKey(page, "ArrowLeft");
+        await pressKey(page, "ArrowUp");
+        await pressKey(page, "ArrowDown");
+        await pressKey(page, "ArrowLeft");
+        await pressKey(page, "ArrowUp");
+
+        const score = await page.locator("#score").textContent();
+        if (score !== "Score: 10") {
+          throw new Error(`expected cleared score 10, got: ${score}`);
+        }
+        if (!(await page.locator("#score.score-pop").count())) {
+          throw new Error("score HUD pop animation was not triggered");
+        }
+        const frame = () =>
+          page.evaluate(() =>
+            (document.querySelector("#game-container canvas") as HTMLCanvasElement)
+              .toDataURL()
+          );
+        const before = await frame();
+        await sleep(120);
+        const during = await frame();
+        await sleep(1000);
+        const after = await frame();
+        if (before === during || during === after) {
+          throw new Error("clear effects did not animate on the canvas");
+        }
+        if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
+      });
+    },
+  });
+
   /*Deno.test({
     name: "pwa: start → hard drop → result",
     sanitizeResources: false,

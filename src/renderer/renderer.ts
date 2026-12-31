@@ -1,5 +1,6 @@
 import * as PIXI from "https://cdn.jsdelivr.net/npm/pixi.js-legacy@7.4.0/dist/pixi-legacy.mjs";
 import type { Block } from "../piece.ts";
+import type { Rational } from "../rational.ts";
 import { spawnColumn } from "../spawn.ts";
 import { canvasCellSize, paintList } from "./layout.ts";
 import {
@@ -10,7 +11,15 @@ import {
   hslToRgbInt,
 } from "./fill.ts";
 import { appTicker, setLineStyle, setXy } from "./pixi-surface.ts";
-import { disposeChildren, syncPool, type PoolNode } from "./labels.ts";
+import { disposeChildren, type PoolNode, syncPool } from "./labels.ts";
+import {
+  advanceEffects,
+  type ClearedCell,
+  createEffects,
+  type EffectsState,
+  spawnClearEffects,
+} from "./effects.ts";
+import { drawEffects, type EffectTextNode } from "./effects-view.ts";
 
 /** Rows reserved for spawn (vertical pair at y=0,1). Blocks stuck above the danger line risk game over. */
 const SPAWN_ROWS = 2;
@@ -50,6 +59,13 @@ export class Renderer {
   private graphics: InstanceType<typeof PIXI.Graphics>;
   private labels: InstanceType<typeof PIXI.Container>;
   private texts: InstanceType<typeof PIXI.Text>[] = [];
+  private fxGraphics: InstanceType<typeof PIXI.Graphics>;
+  private fxGhostLabels: InstanceType<typeof PIXI.Container>;
+  private fxPopups: InstanceType<typeof PIXI.Container>;
+  private ghostTexts: EffectTextNode[] = [];
+  private popupTexts: EffectTextNode[] = [];
+  private effects: EffectsState = createEffects();
+  private fxTicker: TickerFn;
 
   constructor(private width: number, private height: number) {
     this.cellSize = canvasCellSize(this.width, this.height);
@@ -70,10 +86,91 @@ export class Renderer {
     this.guides = new PIXI.Graphics();
     this.graphics = new PIXI.Graphics();
     this.labels = new PIXI.Container();
+    this.fxGraphics = new PIXI.Graphics();
+    this.fxGhostLabels = new PIXI.Container();
+    this.fxPopups = new PIXI.Container();
     this.app.stage.addChild(this.guides);
     this.app.stage.addChild(this.graphics);
     this.app.stage.addChild(this.labels);
+    this.app.stage.addChild(this.fxGraphics);
+    this.app.stage.addChild(this.fxGhostLabels);
+    this.app.stage.addChild(this.fxPopups);
     this.drawGuides();
+    // Effects animate on their own clock so they keep playing even when the
+    // game loop is paused (tutorial) or has stopped (game over).
+    this.fxTicker = () => {
+      const next = advanceEffects(this.effects, this.deltaMS);
+      if (next === this.effects) return;
+      this.effects = next;
+      this.paintEffects();
+    };
+    appTicker(this.app).add(this.fxTicker);
+  }
+
+  private createFxText(strokeWidth: number): EffectTextNode {
+    const text = new PIXI.Text(
+      "",
+      {
+        fontFamily: "system-ui, sans-serif",
+        fontSize: 16,
+        fontWeight: "800",
+        fill: 0xffffff,
+        align: "center",
+        stroke: 0x0f172a,
+        strokeThickness: strokeWidth,
+      },
+      undefined as unknown as HTMLCanvasElement,
+    );
+    text.anchor.set(0.5);
+    return text as unknown as EffectTextNode;
+  }
+
+  private createGhostText = (): EffectTextNode => {
+    const text = this.createFxText(2);
+    this.fxGhostLabels.addChild(
+      text as unknown as InstanceType<typeof PIXI.Text>,
+    );
+    return text;
+  };
+
+  private createPopupText = (): EffectTextNode => {
+    const text = this.createFxText(4);
+    text.alpha = 1;
+    this.fxPopups.addChild(text as unknown as InstanceType<typeof PIXI.Text>);
+    return text;
+  };
+
+  private paintEffects(): void {
+    drawEffects(
+      this.fxGraphics,
+      this.effects,
+      this.ghostTexts,
+      this.popupTexts,
+      this.createGhostText,
+      this.createPopupText,
+    );
+  }
+
+  /** Spawn disappearance / particle / score popup effects for a formula clear. */
+  triggerClearEffect(
+    cells: ClearedCell[],
+    scoreRational: Rational,
+    reducedMotion = false,
+  ): void {
+    this.effects = spawnClearEffects(
+      this.effects,
+      cells,
+      scoreRational,
+      this.cellSize,
+      { boardWidth: this.width * this.cellSize, reducedMotion },
+    );
+    this.paintEffects();
+  }
+
+  /** Drop all in-flight effects (new game / result snapshot). */
+  clearEffects(): void {
+    this.effects = createEffects();
+    this.paintEffects();
   }
 
   /** Danger line + spawn frame (static; redrawn if cellSize ever changes). */
@@ -126,8 +223,14 @@ export class Renderer {
 
   /** Detach canvas from DOM and destroy the PIXI application. */
   destroy(): void {
+    appTicker(this.app).remove(this.fxTicker);
     disposeChildren(this.labels);
+    disposeChildren(this.fxGhostLabels);
+    disposeChildren(this.fxPopups);
     this.texts = [];
+    this.ghostTexts = [];
+    this.popupTexts = [];
+    this.effects = createEffects();
     const view = this.app.view as HTMLElement | null;
     view?.parentElement?.removeChild(view);
     this.app.destroy(true);
@@ -200,5 +303,6 @@ export class Renderer {
       text.style.fill = r.dead ? 0x888888 : 0xffffff;
       setXy(text, r.x + r.w / 2, r.y + r.h / 2);
     }
+    this.paintEffects();
   }
 }
