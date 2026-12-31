@@ -216,6 +216,18 @@ export class Renderer {
     appTicker(this.app).remove(fn);
   }
 
+  /** Resize the board to fit within maxW x maxH while keeping aspect ratio. */
+  fit(maxW: number, maxH: number): void {
+    const next = canvasCellSize(this.width, this.height, maxW, maxH);
+    if (next === this.cellSize) return;
+    this.cellSize = next;
+    this.app.renderer.resize(
+      this.cellSize * this.width,
+      this.cellSize * this.height,
+    );
+    this.drawGuides();
+  }
+
   /** Milliseconds since last ticker frame (PIXI ticker). */
   get deltaMS(): number {
     return appTicker(this.app).deltaMS;

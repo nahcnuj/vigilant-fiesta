@@ -67,6 +67,40 @@ let dropAccMs = 0;
 let playRecord: PlayRecordBuilder | null = null;
 const playerId = getOrCreatePlayerId();
 let playEnded = false;
+let fitRaf = 0;
+
+function fitBoardToViewport(): void {
+  if (!renderer) return;
+  const app = document.getElementById("app");
+  const header = document.getElementById("site-header");
+  const hud = document.getElementById("hud-left");
+  const footer = document.getElementById("site-footer");
+  const vh = globalThis.innerHeight;
+  const appW = app
+    ? app.clientWidth
+    : Math.min(globalThis.innerWidth - 24, 640);
+  const headerH = header ? header.getBoundingClientRect().height : 0;
+  const hudH = hud ? hud.getBoundingClientRect().height : 0;
+  const footerH = footer && !footer.hidden
+    ? footer.getBoundingClientRect().height
+    : 0;
+  const bodyStyles = getComputedStyle(document.body);
+  const padY = (parseFloat(bodyStyles.paddingTop) || 0) +
+    (parseFloat(bodyStyles.paddingBottom) || 0);
+  // Reserve space for header, HUD, footer, layout gaps, and a small margin.
+  const availH = Math.max(240, vh - padY - headerH - hudH - footerH - 56);
+  const availW = Math.max(200, appW - 8);
+  renderer.fit(availW, availH);
+}
+
+function scheduleFitBoard(): void {
+  if (fitRaf) cancelAnimationFrame(fitRaf);
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    fitBoardToViewport();
+    paint();
+  });
+}
 
 function blockFill(block: Block): string {
   return blockFillCss(blockHue(block));
@@ -102,6 +136,7 @@ function showScreen(id: ScreenId): void {
     el.hidden = !active;
     el.classList.toggle("hidden", !active);
   }
+  if (id === "playing") scheduleFitBoard();
 }
 
 function setResultOverlayVisible(visible: boolean): void {
@@ -178,6 +213,7 @@ async function startPlay(): Promise<void> {
     renderer = new Renderer(WIDTH, HEIGHT);
     renderer.attachTo("game-container");
   }
+  scheduleFitBoard();
   const startedAtMs = Date.now();
   playRecord = new PlayRecordBuilder(startedAtMs);
   game = new Game(WIDTH, HEIGHT, {
@@ -382,6 +418,10 @@ btnRetry.disabled = true;
 requestAdsIn(adTitle);
 requestAdsIn(adSideLeft);
 requestAdsIn(adSideRight);
+
+globalThis.addEventListener("resize", () => {
+  if (!screens.playing.hidden) scheduleFitBoard();
+});
 
 if ("serviceWorker" in navigator) {
   globalThis.addEventListener("load", () => {
