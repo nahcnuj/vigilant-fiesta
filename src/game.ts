@@ -1,8 +1,5 @@
 import { Board, type Cell } from "./board.ts";
-import {
-  designForScore,
-  type LevelDesign,
-} from "./level-design.ts";
+import { designForScore, type LevelDesign } from "./level-design.ts";
 import { type Block, FallingPair, type PairView, randomPair } from "./piece.ts";
 import {
   findFormulas,
@@ -34,6 +31,8 @@ export interface GameOptions {
   position?: Position;
   rng?: () => number;
   design?: LevelDesign;
+  /** Date used to select the effective weekly rule set (defaults to now). */
+  now?: Date;
   onEvent?: (ev: GameEvent) => void;
 }
 
@@ -48,6 +47,7 @@ export class Game {
   #level = 0;
   #gameOver = false;
   readonly #rng: () => number;
+  readonly #now: Date;
   readonly #onEvent?: (ev: GameEvent) => void;
 
   constructor(
@@ -57,11 +57,13 @@ export class Game {
   ) {
     this.#rng = options.rng ?? Math.random;
     this.#onEvent = options.onEvent;
-    this.#design = options.design ?? designForScore(0);
+    this.#now = options.now ?? new Date();
+    this.#design = options.design ?? designForScore(0, this.#now);
     this.#level = this.#design.level;
     this.#board = new Board(width, height);
     // Clone option pairs so external rotateCW cannot mutate session orientation.
-    this.#current = options.current?.clone() ?? randomPair(this.#rng, this.#design);
+    this.#current = options.current?.clone() ??
+      randomPair(this.#rng, this.#design);
     this.#next = options.next?.clone() ?? randomPair(this.#rng, this.#design);
     this.#position = options.position
       ? { ...options.position }
@@ -140,7 +142,9 @@ export class Game {
   }
 
   private refreshDesign(): void {
-    const next = designForScore(this.score);
+    // `now` is fixed at game start so a rule revision scheduled for a later
+    // week never takes effect mid-session (only from the next play/week).
+    const next = designForScore(this.score, this.#now);
     if (next.level <= this.#design.level) return;
     this.#design = next;
     const prevLevel = this.#level;
@@ -219,7 +223,10 @@ export class Game {
       const elapsed = performance.now() - startTime;
       if (elapsed > maxTimeMs) break;
       const matches = findFormulas(this.#board);
-      if (this.#design.forcedGameOver.divisionByZero && hasDivisionByZero(this.#board)) {
+      if (
+        this.#design.forcedGameOver.divisionByZero &&
+        hasDivisionByZero(this.#board)
+      ) {
         this.emitGameOver();
         return;
       }
@@ -228,7 +235,9 @@ export class Game {
       this.#score = this.#score.add(delta);
       this.#onEvent?.({ type: "cleared", scoreDelta: delta.toNumber() });
       this.refreshDesign();
-      if (this.#design.forcedGameOver.negativeScore && this.#score.isNegative()) {
+      if (
+        this.#design.forcedGameOver.negativeScore && this.#score.isNegative()
+      ) {
         this.emitGameOver();
         return;
       }

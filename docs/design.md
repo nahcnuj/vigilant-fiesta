@@ -73,6 +73,10 @@ ActionHandler = createGameController(game)
 
 `mixed` では記号だけのペアを生成しないため、どのペアからも数式を作れる。
 
+### ルール改定の週次反映
+
+`src/level-design.ts` の `RULE_SCHEDULE` で、ルール設計（`LevelDesign` 配列）を `effectiveFrom`（JST の暦日 `YYYY-MM-DD`、日曜始まりの週の開始日）付きでスケジュールする。ゲーム開始時に `now`（JST）から有効なエントリを選び、そのプレイ中は固定する（途中の週切り替えで中断されない）。これによりリリースのタイミングに依らず、次週から新ルールを適用できる（デプロイは事前に済ませ、反映は `effectiveFrom` で制御）。
+
 ## GA4 スコア送信と整合確認
 
 ゲームオーバー時に `game_over` イベントへ以下のカスタムディメンジョンを送信する（`src/analytics.ts`, `src/main.ts`）。

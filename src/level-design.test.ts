@@ -2,8 +2,10 @@ import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import {
   designForLevel,
   designForScore,
+  designsForDate,
   LEVEL_DESIGNS,
   levelForScore,
+  RULE_SCHEDULE,
 } from "./level-design.ts";
 import { op } from "./piece.ts";
 
@@ -47,6 +49,58 @@ Deno.test("levelForScore は設計レベルを返す", () => {
   assertEquals(levelForScore(1_000), 5);
   assertEquals(levelForScore(5_000), 6);
   assertEquals(levelForScore(10_000), 7);
+});
+
+Deno.test("designsForDate はJST日付で有効なルールを選ぶ（週ごとの反映）", () => {
+  // Baseline schedule entry is 2020-01-01, so any current/future date uses it.
+  const designs = designsForDate(new Date("2026-12-30T12:00:00Z"));
+  assertEquals(designs, LEVEL_DESIGNS);
+  // A date before the first entry falls back to initial designs.
+  assertEquals(designsForDate(new Date("2019-12-31T14:59:59Z")), LEVEL_DESIGNS);
+});
+
+Deno.test("designForScore/designForLevel は now で有効なスケジュールを使う", () => {
+  // With only the baseline entry, behavior is identical regardless of now.
+  const now = new Date("2026-12-30T00:00:00+09:00");
+  assertEquals(designForScore(0, now), LEVEL_DESIGNS[0]);
+  assertEquals(designForScore(250, now), LEVEL_DESIGNS[4]);
+  assertEquals(designForLevel(2, now), LEVEL_DESIGNS[2]);
+});
+
+Deno.test("RULE_SCHEDULE は有効日(YYYY-MM-DD)で昇順に評価できるエントリを持つ", () => {
+  assertEquals(RULE_SCHEDULE.length >= 1, true);
+  for (const entry of RULE_SCHEDULE) {
+    assertEquals(/^\d{4}-\d{2}-\d{2}$/.test(entry.effectiveFrom), true);
+    assertEquals(entry.designs.length > 0, true);
+  }
+  // The first entry is the baseline.
+  assertEquals(RULE_SCHEDULE[0].effectiveFrom, "2020-01-01");
+  assertEquals(RULE_SCHEDULE[0].designs, LEVEL_DESIGNS);
+});
+
+Deno.test("週単位スケジュール: effectiveFrom 以降に新ルールが反映される", () => {
+  const revised = [
+    { ...LEVEL_DESIGNS[0], operators: ["-", "+"] as const },
+    ...LEVEL_DESIGNS.slice(1),
+  ] as typeof LEVEL_DESIGNS;
+  const schedule = [
+    { effectiveFrom: "2020-01-01", designs: LEVEL_DESIGNS },
+    { effectiveFrom: "2027-01-03", designs: revised }, // next Sunday (JST)
+  ];
+  // Before effective date: old rules.
+  assertEquals(
+    designsForDate(new Date("2027-01-02T23:59:59+09:00"), schedule),
+    LEVEL_DESIGNS,
+  );
+  // On/after effective date: new rules apply regardless of deploy timing.
+  assertEquals(
+    designsForDate(new Date("2027-01-03T00:00:00+09:00"), schedule),
+    revised,
+  );
+  assertEquals(
+    designsForDate(new Date("2027-01-05T12:00:00+09:00"), schedule),
+    revised,
+  );
 });
 
 Deno.test("各レベル設計のブロックと強制終了条件を検証する", () => {
