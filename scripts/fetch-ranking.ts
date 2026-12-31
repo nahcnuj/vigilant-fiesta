@@ -7,7 +7,7 @@
  * `GA4_PROPERTY_ID`. Only standard `fetch` is used; no Google Cloud SDKs.
  */
 
-import { validateGameOverEvent } from "../src/play-record.ts";
+import { decodePlayLog, validateGameOverEvent } from "../src/play-record.ts";
 
 // Split host name to avoid automatic URL rewriting in issue/tool text.
 export const GA4_API_HOST = "analyticsdata." + "googleapis.com";
@@ -250,7 +250,6 @@ export function buildRanking(
   for (const row of rows) {
     const dims = (row?.dimensionValues ?? []).map((v) => v?.value ?? "");
     const [playerId, scoreStr, playLog] = dims;
-    const playedAt = formatGa4DateHourMinute(dims[5] ?? "") ?? "";
     const result = validateGameOverEvent({
       player_id: playerId,
       score: scoreStr,
@@ -259,6 +258,9 @@ export function buildRanking(
     if (!result.valid) continue;
 
     const { record } = result;
+    const playedAt = record.startedAtMs === undefined
+      ? formatGa4DateHourMinute(dims[5] ?? "") ?? ""
+      : formatJstDateTime(new Date(record.startedAtMs));
     const prev = bestByPlayer.get(record.playerId);
     const isBetter = !prev ||
       record.score > prev.score ||
@@ -311,9 +313,19 @@ function formatGa4DateHourMinute(value: string): string | null {
   return `${y}/${mo}/${d} ${h}:${mi}:00`;
 }
 
+function rowPlayStartDate(row: Ga4Row): string | null {
+  // Prefer the play start time embedded in the checksummed play_log (v2+),
+  // so a play crossing a week boundary is counted in the week it started.
+  // Legacy v1 rows without a start time fall back to the GA4 event date.
+  const decoded = decodePlayLog(row?.dimensionValues?.[2]?.value ?? "");
+  if (decoded?.startedAtMs !== undefined) {
+    return formatGa4Date(new Date(decoded.startedAtMs));
+  }
+  return ga4DateToYmd(row?.dimensionValues?.[4]?.value ?? "");
+}
+
 function rowInWindow(row: Ga4Row, window: WeekWindow): boolean {
-  // `date` is the 5th requested dimension.
-  const date = ga4DateToYmd(row?.dimensionValues?.[4]?.value ?? "");
+  const date = rowPlayStartDate(row);
   return date !== null && date >= window.startDate && date <= window.endDate;
 }
 

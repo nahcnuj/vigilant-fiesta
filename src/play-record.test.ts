@@ -123,7 +123,7 @@ Deno.test("encode/decode play log round trip", () => {
   const log = encodePlayLog(rec);
   const decoded = decodePlayLog(log);
   assert(decoded);
-  assertEquals(decoded.version, 1);
+  assertEquals(decoded.version, PLAY_RECORD_VERSION);
   assertEquals(decoded.level, 2);
   assertEquals(decoded.clearCount, 3);
   assertEquals(decoded.clearSum, 42);
@@ -560,4 +560,82 @@ Deno.test("any generated legitimate play log can be sent to GA4 and pass validat
     const result = validateGameOverEvent(params);
     assertEquals(result.valid, true, result.reasons.join(", "));
   }
+});
+
+Deno.test("PlayRecordBuilder embeds play start time (v2) in the play log", () => {
+  const startedAtMs = Date.parse("2026-12-26T23:50:00+09:00");
+  const b = new PlayRecordBuilder(startedAtMs);
+  b.recordClear(10);
+  b.recordTick();
+  const rec = b.snapshot({
+    playerId: SAMPLE_PLAYER_ID,
+    score: 10,
+    level: expectedLevelForScore(10),
+  });
+  assert(rec);
+  assertEquals(rec.version, PLAY_RECORD_VERSION);
+  assertEquals(rec.startedAtMs, startedAtMs);
+  const log = encodePlayLog(rec);
+  assert(log.length <= 100, `play log too long: ${log.length}`);
+  assertEquals(decodePlayLog(log)?.startedAtMs, startedAtMs);
+  const result = validateGameOverEvent({
+    score: String(rec.score),
+    player_id: rec.playerId,
+    play_log: log,
+  });
+  assertEquals(result.valid, true, result.reasons.join(", "));
+  assertEquals(result.record?.startedAtMs, startedAtMs);
+});
+
+Deno.test("legacy v1 play logs without start time remain valid", () => {
+  const v1Log =
+    `v1|l2|n1|s10|m10|t1|k${
+      checksumPlayRecord({
+        version: 1,
+        playerId: SAMPLE_PLAYER_ID,
+        score: 10,
+        level: 2,
+        clearCount: 1,
+        clearSum: 10,
+        maxClear: 10,
+        ticks: 1,
+      })
+    }`;
+  const result = validateGameOverEvent({
+    score: "10",
+    player_id: SAMPLE_PLAYER_ID,
+    play_log: v1Log,
+  });
+  assertEquals(result.valid, true, result.reasons.join(", "));
+  assertEquals(result.record?.startedAtMs, undefined);
+});
+
+Deno.test("v2 play log rejects tampered or invalid startedAtMs", () => {
+  const startedAtMs = Date.parse("2026-12-26T23:50:00+09:00");
+  const rec = sampleRecord({ startedAtMs });
+  const log = encodePlayLog(rec);
+  const tampered = log.replace(String(startedAtMs), String(startedAtMs + 1000));
+  assertEquals(
+    validatePlayLog(tampered, {
+      score: rec.score,
+      playerId: rec.playerId,
+      level: rec.level,
+    }).reasons.includes("checksum_mismatch"),
+    true,
+  );
+  assertEquals(
+    validatePlayRecord({ ...sampleRecord(), startedAtMs: -1 }).reasons
+      .includes("invalid_start_time"),
+    true,
+  );
+  assertEquals(
+    validatePlayRecord({ ...sampleRecord(), startedAtMs: 1.5 }).reasons
+      .includes("invalid_start_time"),
+    true,
+  );
+  assertEquals(
+    validatePlayRecord({ ...sampleRecord(), startedAtMs: Date.UTC(2100, 0, 2) })
+      .reasons.includes("invalid_start_time"),
+    true,
+  );
 });

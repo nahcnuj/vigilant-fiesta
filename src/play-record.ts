@@ -13,7 +13,9 @@
 import { levelForScore } from "./level-design.ts";
 import { v7 as uuidv7 } from "npm:uuid@11.1.0";
 
-export const PLAY_RECORD_VERSION = 1;
+/** Version 1 logs predate `startedAtMs`; v2 logs carry the play start time. */
+export const PLAY_RECORD_VERSION = 2;
+const LEGACY_PLAY_RECORD_VERSION = 1;
 
 /** Upper bounds that keep any valid record's encoded play log within 100 chars. */
 const MAX_SCORE = 1_000_000_000;
@@ -38,6 +40,9 @@ export interface RawPlayRecord {
   maxClear: number;
   /** Number of automatic drop ticks consumed during play. */
   ticks: number;
+  /** Play start time (epoch ms), included in v2 play logs so weekly rankings
+   *  can bucket by play start even when a play crosses a week boundary. */
+  startedAtMs?: number;
 }
 
 /** Private runtime brand; only `validatePlayRecord` can attach it. */
@@ -71,6 +76,9 @@ function validatedPlayRecord(fields: RawPlayRecord): PlayRecord {
     clearSum: fields.clearSum,
     maxClear: fields.maxClear,
     ticks: fields.ticks,
+    ...(fields.startedAtMs !== undefined
+      ? { startedAtMs: fields.startedAtMs }
+      : {}),
     [VALID_PLAY_RECORD]: true,
   };
   // Non-enumerable brand: spread / Object.assign must not copy it to other objects.
@@ -92,6 +100,7 @@ export interface PlayLogSummary {
   clearSum: number;
   maxClear: number;
   ticks: number;
+  startedAtMs?: number;
   checksum: string;
 }
 
@@ -105,9 +114,9 @@ function isTenthPrecision(n: number): boolean {
   return Math.abs(Math.round(n * 10) - n * 10) < 1e-9;
 }
 
-/** Canonical string used for checksum. Keep stable. */
+/** Canonical string used for checksum. Keep stable for v1 (no `d` field). */
 export function canonicalPlayRecordString(record: RawPlayRecord): string {
-  return [
+  const parts = [
     `v=${record.version}`,
     `p=${record.playerId}`,
     `s=${record.score}`,
@@ -116,7 +125,9 @@ export function canonicalPlayRecordString(record: RawPlayRecord): string {
     `sum=${record.clearSum}`,
     `m=${record.maxClear}`,
     `t=${record.ticks}`,
-  ].join("|");
+  ];
+  if (record.startedAtMs !== undefined) parts.push(`d=${record.startedAtMs}`);
+  return parts.join("|");
 }
 
 /** Small non-cryptographic checksum (FNV-1a 32-bit, hex). */
@@ -137,7 +148,10 @@ export function encodePlayLog(record: PlayRecord): string {
     throw new TypeError("encodePlayLog requires a validated PlayRecord");
   }
   const checksum = checksumPlayRecord(record);
-  return `v${record.version}|l${record.level}|n${record.clearCount}|s${record.clearSum}|m${record.maxClear}|t${record.ticks}|k${checksum}`;
+  const started = record.startedAtMs === undefined
+    ? ""
+    : `|d${record.startedAtMs}`;
+  return `v${record.version}|l${record.level}|n${record.clearCount}|s${record.clearSum}|m${record.maxClear}|t${record.ticks}${started}|k${checksum}`;
 }
 
 export function decodePlayLog(log: string): PlayLogSummary | null {
@@ -162,9 +176,12 @@ export function decodePlayLog(log: string): PlayLogSummary | null {
   const clearSum = Number(get("s"));
   const maxClear = Number(get("m"));
   const ticks = Number(get("t"));
+  const started = get("d");
+  const startedAtMs = started === undefined ? undefined : Number(started);
   const checksum = get("k");
   if (!checksum) return null;
   const nums = [v, level, clearCount, clearSum, maxClear, ticks];
+  if (startedAtMs !== undefined) nums.push(startedAtMs);
   if (nums.some((n) => !Number.isFinite(n))) return null;
   return {
     version: Math.trunc(v),
@@ -173,6 +190,9 @@ export function decodePlayLog(log: string): PlayLogSummary | null {
     clearSum: Math.round(clearSum * 10) / 10,
     maxClear: Math.round(maxClear * 10) / 10,
     ticks: Math.trunc(ticks),
+    ...(startedAtMs === undefined
+      ? {}
+      : { startedAtMs: Math.trunc(startedAtMs) }),
     checksum,
   };
 }
@@ -212,12 +232,40 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     clearSum: record.clearSum,
     maxClear: record.maxClear,
     ticks: record.ticks,
+    ...(record.startedAtMs === undefined
+      ? {}
+      : { startedAtMs: record.startedAtMs }),
   };
   const reasons: string[] = [];
-  const { version, playerId, score, level, clearCount, clearSum, maxClear, ticks } = fields;
+  const {
+    version,
+    playerId,
+    score,
+    level,
+    clearCount,
+    clearSum,
+    maxClear,
+    ticks,
+    startedAtMs,
+  } = fields;
   const expectedChecksum = checksumPlayRecord(fields);
 
-  if (version !== PLAY_RECORD_VERSION) reasons.push("unsupported_version");
+  if (
+    version !== PLAY_RECORD_VERSION &&
+    version !== LEGACY_PLAY_RECORD_VERSION
+  ) {
+    reasons.push("unsupported_version");
+  }
+  if (startedAtMs !== undefined) {
+    // Plausible play start epoch ms (2020-01-01 .. 2100-01-01 UTC).
+    if (
+      !Number.isInteger(startedAtMs) ||
+      startedAtMs < Date.UTC(2020, 0, 1) ||
+      startedAtMs > Date.UTC(2100, 0, 1)
+    ) {
+      reasons.push("invalid_start_time");
+    }
+  }
   if (typeof playerId !== "string" || !isUuidV7Like(playerId)) {
     reasons.push("invalid_player_id");
   }
@@ -308,6 +356,9 @@ export function validatePlayLog(
     clearSum: decoded.clearSum,
     maxClear: decoded.maxClear,
     ticks: decoded.ticks,
+    ...(decoded.startedAtMs === undefined
+      ? {}
+      : { startedAtMs: decoded.startedAtMs }),
   };
   const base = validatePlayRecord(candidate);
   const reasons = [...base.reasons];
@@ -438,10 +489,15 @@ export function getOrCreatePlayerId(
 
 /** Mutable builder used during a play session. */
 export class PlayRecordBuilder {
+  readonly #startedAtMs: number;
   #clearCount = 0;
   #clearSum = 0;
   #maxClear = 0;
   #ticks = 0;
+
+  constructor(startedAtMs: number = Date.now()) {
+    this.#startedAtMs = startedAtMs;
+  }
 
   recordClear(scoreDelta: number): void {
     const d = toNum(scoreDelta);
@@ -467,6 +523,7 @@ export class PlayRecordBuilder {
       clearSum: this.#clearSum,
       maxClear: this.#maxClear,
       ticks: this.#ticks,
+      startedAtMs: this.#startedAtMs,
     });
     return result.valid ? result.record : null;
   }

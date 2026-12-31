@@ -103,14 +103,17 @@ ActionHandler = createGameController(game)
 | `play_log`  | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内）                                  |
 
 `play_log` の形式:
-`v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>|k<checksum>`
+`v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>[|d<startedAtMs>]|k<checksum>`
 
 - `clearCount` / `clearSum`: `cleared` イベントの回数と `scoreDelta`
   合算（正当なプレイでは `score` と一致）
 - `maxClear`: 絶対値最大の単回 `scoreDelta`（符号付き）
 - `ticks`: 自動落下 tick 数
-- `checksum`: `playerId`・`score`・`level` 等を含む正規文字列への FNV-1a 32bit
-  チェックサム（hex 8桁）
+- `startedAtMs`（v2 以降）: プレイ開始時刻（epoch
+  ms）。日付をまたいで終わったプレイも開始週のランキングへ集計するために使う。
+- `checksum`: `playerId`・`score`・`level`・`startedAtMs` 等を含む正規文字列への
+  FNV-1a 32bit チェックサム（hex 8桁）。v1 のログでは `startedAtMs`
+  を含まない正規文字列のままとし、既存ログ（過去 4 週分）も引き続き検証できる。
 
 集計時の不正チェック（非厳密）は `src/play-record.ts` の
 `validateGameOverEvent(params)` を入口とする。 GA4
@@ -135,12 +138,12 @@ ActionHandler = createGameController(game)
 週分、当日を含む直近の週から順）に `player_id`
 ごとの最高スコアを集計し、各週上位 50 件を
 `public/ranking.json`（`{ updatedAt, timezone, weeks: [{ start, end, ranking }] }`）に書き出す。各エントリは
-`rank` / `playerId` / `score` / `level` / `playedAt`（GA4 `dateHourMinute`
+`rank` / `playerId` / `score` / `level` / `playedAt`（v2 以降は `play_log` の `startedAtMs`、v1 は GA4 `dateHourMinute`
 由来の JST 表示 `YYYY/MM/DD HH:mm:00`、分精度）を持つ。日付・表示用の `start` /
 `end` は `Asia/Tokyo` 基準の `YYYY/MM/DD HH:mm:ss`（例: 2026/12/30 の週は
 `2026/12/27 00:00:00` 〜 `2027/01/02 23:59:59`）。GA4 への問い合わせ範囲は直近 4
-週の開始日〜当日までとし、週ごとの集計は `date`
-ディメンジョンで振り分ける。生成物は `.gitignore`
+週の開始日〜当日までとし、週ごとの集計は `play_log` の `startedAtMs`（v1 は `date`
+ディメンジョン）で振り分ける。生成物は `.gitignore`
 対象。並び順はスコア降順・`playedAt`
 昇順（同点は古いほうが上）・レベル降順・`playerId`
 のコード単位昇順で決定的に決まる。proto3 JSON で空文字の `DimensionValue.value`
