@@ -14,6 +14,12 @@ Match-three game meets Mathematics!
 
 2013年制作のWindowsアプリケーション『[落ち物パズルゲーム](https://www.nahcnuj.work/works/2013/01_ochimono.html)』をリメイクした。
 
+## 消去エフェクト
+
+数式が成立してブロックが消えるとき、消滅アニメーション・パーティクル・スコア加算のポップアップを表示します。
+
+![ブロック消去エフェクトのデモ](docs/images/clear-effect.gif)
+
 ## Build
 
 ```bash
