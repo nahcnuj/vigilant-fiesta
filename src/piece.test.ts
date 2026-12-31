@@ -80,7 +80,7 @@ Deno.test("num は 0–9 を受け付ける", () => {
 });
 
 Deno.test("randomBlock / randomPair は設計のブロック集合と分布に従う", () => {
-  const initialDesign = designForScore(0);
+  const initialDesign = designForScore(0, new Date("2026-12-30T12:00:00+09:00"));
   const digit = randomBlock(() => 0.4, initialDesign);
   assertEquals(digit, num(5));
   let i = 0;
@@ -91,6 +91,6 @@ Deno.test("randomBlock / randomPair は設計のブロック集合と分布に�
   assertEquals(pair.pivot, num(4));
   assertEquals(pair.secondary, op("+"));
 
-  const zeroDesign = designForScore(1_000);
+  const zeroDesign = designForScore(1_000, new Date("2026-12-30T12:00:00+09:00"));
   assertEquals(randomBlock(() => 0, zeroDesign), num(0));
 });

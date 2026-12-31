@@ -1,4 +1,5 @@
-import { LEVEL_DESIGNS, type LevelDesign } from "./level-design.ts";
+import type { LevelDesign } from "./level-design.ts";
+import { designForScore } from "./level-design.ts";
 
 /** Arithmetic operator on the field. */
 export type Operator = "+" | "-" | "*" | "/";
@@ -23,7 +24,10 @@ export function op(value: Operator): Block {
 
 export function randomBlock(
   rng: () => number = Math.random,
-  design: LevelDesign = LEVEL_DESIGNS[0],
+  design: LevelDesign = designForScore(
+    0,
+    new Date("2020-01-05T00:00:00+09:00"),
+  ),
 ): Block {
   if (design.distribution === "biased") {
     const useNumbers = rng() < 0.5;
@@ -47,7 +51,10 @@ export function randomBlock(
 
 export function randomPair(
   rng: () => number = Math.random,
-  design: LevelDesign = LEVEL_DESIGNS[0],
+  design: LevelDesign = designForScore(
+    0,
+    new Date("2020-01-05T00:00:00+09:00"),
+  ),
 ): FallingPair {
   // "mixed" keeps levels 0-5 producing formable pairs with a 2:1 ratio
   // of numbers to operators overall.

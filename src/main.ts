@@ -169,9 +169,11 @@ async function startPlay(): Promise<void> {
     renderer = new Renderer(WIDTH, HEIGHT);
     renderer.attachTo("game-container");
   }
-  playRecord = new PlayRecordBuilder();
+  const startedAtMs = Date.now();
+  playRecord = new PlayRecordBuilder(startedAtMs);
   game = new Game(WIDTH, HEIGHT, {
     ...gameOptionsFromUrl(),
+    now: new Date(startedAtMs),
     onEvent: (ev) => {
       switch (ev.type) {
         case "moved":

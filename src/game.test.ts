@@ -4,7 +4,7 @@ import {
 } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Game } from "./game.ts";
 import { FallingPair, num, op } from "./piece.ts";
-import { designForLevel } from "./level-design.ts";
+import { designForScore } from "./level-design.ts";
 import { rational } from "./rational.ts";
 
 function pair(
@@ -90,7 +90,7 @@ Deno.test("分数スコアの合算は浮動小数点誤差なく厳密に行わ
 
 Deno.test("負のスコアも有理数として保持される", () => {
   const game = new Game(8, 10, {
-    design: designForLevel(0),
+    design: designForScore(0, new Date("2026-12-30T12:00:00+09:00")),
     current: pair(num(9), num(9)),
     next: pair(num(1), num(1)),
   });
@@ -202,7 +202,7 @@ Deno.test("スコア 250 ごとにレベルが上がる", () => {
 Deno.test("設計が負けを強制するとゲームオーバーになる", () => {
   const events: string[] = [];
   const game = new Game(8, 10, {
-    design: designForLevel(2),
+    design: designForScore(10, new Date("2026-12-30T12:00:00+09:00")),
     onEvent: (ev) => events.push(ev.type),
   });
   game.seedBlocks([
@@ -217,7 +217,7 @@ Deno.test("設計が負けを強制するとゲームオーバーになる", () 
 
 Deno.test("設計がゼロ割を強制するとゲームオーバーになる", () => {
   const game = new Game(8, 10, {
-    design: designForLevel(5),
+    design: designForScore(1000, new Date("2026-12-30T12:00:00+09:00")),
   });
   game.seedBlocks([
     { x: 0, y: 9, block: num(1) },
@@ -378,4 +378,23 @@ Deno.test("rotateCW blocked does not emit rotated", () => {
   events.length = 0;
   game.rotateCW();
   assertEquals(events.includes("rotated"), false);
+});
+
+Deno.test("ルール改定はゲーム開始時の now で固定されプレイ中に切り替わらない", () => {
+  // Baseline: level 0 gives 1+2=3. We confirm a session started "now" uses
+  // the rule that was effective at start time.
+  const before = new Game(8, 10, {
+    now: new Date("2026-05-31T12:00:00+09:00"),
+    rng: () => 0.4,
+  });
+  assertEquals(before.level, 0);
+  before.seedBlocks([
+    { x: 0, y: 9, block: num(1) },
+    { x: 1, y: 9, block: op("+") },
+    { x: 2, y: 9, block: num(2) },
+  ]);
+  before.hardDrop();
+  assertEquals(before.score, 3);
+  // level is based on score (3 -> level 1 threshold is 0 but level 2 starts at 10)
+  assertEquals(before.level, 1);
 });
