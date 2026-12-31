@@ -19,10 +19,15 @@ Web リメイク。\
 
 ```
 src/renderer/
-  index.ts       # 公開: Renderer を re-export
-  renderer.ts    # Pixi Application / canvas / draw
-  layout.ts      # 矩形・色相（renderer 専用）
-  layout.test.ts
+  index.ts         # 公開: Renderer を re-export
+  renderer.ts      # Pixi Application / canvas / draw / エフェクトレイヤー
+  layout.ts        # 矩形・色相（renderer 専用）
+  fill.ts          # 色相 → RGB / CSS 色
+  labels.ts        # テキストプール
+  pixi-surface.ts  # Pixi サーフェスへの typed アクセス
+  effects.ts       # 消去エフェクトの純粋ロジック（生成・進行・整形）
+  effects-view.ts  # PIXI.Graphics / テキストプールによる描画
+  *.test.ts
 
 src/input/
   index.ts         # 公開 API + setupInput（現状はキーボード）
@@ -31,6 +36,12 @@ src/input/
   source.ts        # InputSource（attach / detach）
   keyboard.ts      # キーボード実装
 ```
+
+消去演出: `Game` は着地・重力適用後に数式を解決し、`cleared` イベントへ
+消去セルの座標とブロック（`cells`）および厳密なスコア差分（`scoreRational`）を渡す。
+`src/main.ts` が `Renderer.triggerClearEffect` と HUD のスコアポップを発火し、
+`effects.ts` の状態を `effects-view.ts` と専用レイヤーが毎フレーム描画する
+（寿命切れで破棄し、ゲーム開始・終了時は `clearEffects` で掃除する）。
 
 ビルド: `deno task build` → `dist/main.js`。 `deno bundle --platform browser`
 でブラウザ向けにバンドルする（`npm:uuid` 等が `exports.browser` を使い、Web
