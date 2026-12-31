@@ -5,6 +5,7 @@ import {
 import { Rational } from "../rational.ts";
 import { num, op } from "../piece.ts";
 import {
+  advanceEffects,
   createEffects,
   type EffectsState,
   spawnClearEffects,
@@ -155,6 +156,36 @@ Deno.test("drawEffects reuses text pools and hides unused nodes", () => {
   );
   assertEquals(pools.ghostTexts.length, 3);
   assertEquals(pools.popupTexts.length, 1);
+  assertEquals(pools.ghostTexts.every((t) => !t.visible), true);
+  assertEquals(pools.popupTexts.every((t) => !t.visible), true);
+});
+
+Deno.test("drawEffects leaves no ghost or popup behind after effects expire", () => {
+  const g = new StubGraphics();
+  const pools = makePools();
+  let state = spawned(Rational.of(4));
+  drawEffects(
+    g,
+    state,
+    pools.ghostTexts,
+    pools.popupTexts,
+    pools.createGhost,
+    pools.createPopup,
+  );
+  assertEquals(pools.ghostTexts.length, 3);
+  assertEquals(pools.popupTexts.length, 1);
+
+  for (let i = 0; i < 40; i++) state = advanceEffects(state, 50);
+  g.calls.length = 0;
+  drawEffects(
+    g,
+    state,
+    pools.ghostTexts,
+    pools.popupTexts,
+    pools.createGhost,
+    pools.createPopup,
+  );
+  assertEquals(g.calls.filter((c) => /^(round|rect|circle):/.test(c)), []);
   assertEquals(pools.ghostTexts.every((t) => !t.visible), true);
   assertEquals(pools.popupTexts.every((t) => !t.visible), true);
 });
