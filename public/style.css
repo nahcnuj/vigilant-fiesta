@@ -25,6 +25,12 @@ body {
   flex-direction: column;
 }
 
+#game-content {
+  width: 100%;
+  transform-origin: top center;
+  will-change: transform;
+}
+
 #site-header {
   text-align: center;
   margin-bottom: 0.75rem;

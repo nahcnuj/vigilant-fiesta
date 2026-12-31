@@ -69,41 +69,76 @@ const playerId = getOrCreatePlayerId();
 let playEnded = false;
 let fitRaf = 0;
 
-function fitBoardToViewport(): void {
-  if (!renderer) return;
+function getAppContentWidth(): number {
   const app = document.getElementById("app");
-  const playLayout = document.getElementById("play-layout");
-  const hud = document.getElementById("hud-left");
+  if (!app) return Math.min(globalThis.innerWidth - 24, 640);
+  return app.clientWidth;
+}
+
+function getViewportHeight(): number {
+  return globalThis.visualViewport?.height ?? globalThis.innerHeight;
+}
+
+function fitGameToViewport(): void {
+  const content = document.getElementById("game-content");
+  const app = document.getElementById("app");
+  if (!content || !app) {
+    return;
+  }
+
+  // Reset scaling to measure natural layout.
+  content.style.transform = "";
+  app.style.minHeight = "";
+
   const footer = document.getElementById("site-footer");
-  const vh = globalThis.visualViewport?.height ?? globalThis.innerHeight;
-  const appW = app
-    ? app.clientWidth
-    : Math.min(globalThis.innerWidth - 24, 640);
-  const hudH = hud ? hud.getBoundingClientRect().height : 0;
+  const vh = getViewportHeight();
+  const bodyStyles = getComputedStyle(document.body);
+  const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
   const footerH = footer && !footer.hidden
     ? footer.getBoundingClientRect().height
     : 0;
-  const bodyStyles = getComputedStyle(document.body);
-  const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
-  const layoutTop = playLayout ? playLayout.getBoundingClientRect().top : 0;
-  const gap = playLayout
-    ? (parseFloat(getComputedStyle(playLayout).rowGap) || 0)
-    : 0;
-  // Reserve space for HUD, footer, padding, and a small margin below the board.
-  const bottomReserve = padBottom + (footerH > 0 ? footerH + 16 : 8);
-  const availH = Math.max(
-    240,
-    vh - layoutTop - hudH - gap - bottomReserve,
-  );
-  const availW = Math.max(200, appW - 8);
-  renderer.fit(availW, availH);
+  const footerReserve = footerH > 0 ? footerH + 16 : 8;
+  const availW = getAppContentWidth();
+
+  // Use the board's natural/base size as the mobile baseline, then scale the
+  // whole content (title/HUD/board) uniformly. This keeps everything proportional.
+  if (renderer && !screens.playing.hidden) {
+    renderer.fit(320, 400);
+  }
+
+  const rect = content.getBoundingClientRect();
+  const naturalW = rect.width || content.offsetWidth || availW;
+  const naturalH = rect.height || content.offsetHeight || 1;
+  const baseTop = rect.top;
+  const availHFromTop = Math.max(240, vh - baseTop - padBottom - footerReserve);
+
+  // Uniformly scale the whole game content (title/HUD/board/etc.) to fill
+  // the viewport while preserving aspect ratio. Never overflow horizontally.
+  const widthCap = naturalW > 0 ? availW / naturalW : 1;
+  const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
+  // Playing screen should fit in the viewport; title screen may scroll vertically.
+  const rawScale = screens.playing.hidden
+    ? widthCap
+    : Math.min(widthCap, heightCap);
+  // Allow upscale on large/wide screens; allow mild downscale on small screens.
+  const minScale = screens.playing.hidden ? 1 : 0.6;
+  const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  content.style.transformOrigin = "top center";
+  content.style.transform = `scale(${safeScale})`;
+  // Reserve layout space for the scaled content so the footer doesn't overlap.
+  // Footer is outside #game-content (not scaled), so include it in min height.
+  const appRect = app.getBoundingClientRect();
+  const contentOffsetInApp = rect.top - appRect.top;
+  app.style.minHeight = `${Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)}px`;
 }
 
 function scheduleFitBoard(): void {
   if (fitRaf) cancelAnimationFrame(fitRaf);
   fitRaf = requestAnimationFrame(() => {
     fitRaf = 0;
-    fitBoardToViewport();
+    fitGameToViewport();
     paint();
   });
 }
@@ -142,7 +177,7 @@ function showScreen(id: ScreenId): void {
     el.hidden = !active;
     el.classList.toggle("hidden", !active);
   }
-  if (id === "playing") scheduleFitBoard();
+  scheduleFitBoard();
 }
 
 function setResultOverlayVisible(visible: boolean): void {
@@ -426,10 +461,10 @@ requestAdsIn(adSideLeft);
 requestAdsIn(adSideRight);
 
 globalThis.addEventListener("resize", () => {
-  if (!screens.playing.hidden) scheduleFitBoard();
+  scheduleFitBoard();
 });
 globalThis.visualViewport?.addEventListener("resize", () => {
-  if (!screens.playing.hidden) scheduleFitBoard();
+  scheduleFitBoard();
 });
 
 if ("serviceWorker" in navigator) {
