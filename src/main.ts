@@ -67,6 +67,46 @@ let dropAccMs = 0;
 let playRecord: PlayRecordBuilder | null = null;
 const playerId = getOrCreatePlayerId();
 let playEnded = false;
+let fitRaf = 0;
+
+function fitBoardToViewport(): void {
+  if (!renderer) return;
+  const app = document.getElementById("app");
+  const playLayout = document.getElementById("play-layout");
+  const hud = document.getElementById("hud-left");
+  const footer = document.getElementById("site-footer");
+  const vh = globalThis.visualViewport?.height ?? globalThis.innerHeight;
+  const appW = app
+    ? app.clientWidth
+    : Math.min(globalThis.innerWidth - 24, 640);
+  const hudH = hud ? hud.getBoundingClientRect().height : 0;
+  const footerH = footer && !footer.hidden
+    ? footer.getBoundingClientRect().height
+    : 0;
+  const bodyStyles = getComputedStyle(document.body);
+  const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
+  const layoutTop = playLayout ? playLayout.getBoundingClientRect().top : 0;
+  const gap = playLayout
+    ? (parseFloat(getComputedStyle(playLayout).rowGap) || 0)
+    : 0;
+  // Reserve space for HUD, footer, padding, and a small margin below the board.
+  const bottomReserve = padBottom + (footerH > 0 ? footerH + 16 : 8);
+  const availH = Math.max(
+    240,
+    vh - layoutTop - hudH - gap - bottomReserve,
+  );
+  const availW = Math.max(200, appW - 8);
+  renderer.fit(availW, availH);
+}
+
+function scheduleFitBoard(): void {
+  if (fitRaf) cancelAnimationFrame(fitRaf);
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    fitBoardToViewport();
+    paint();
+  });
+}
 
 function blockFill(block: Block): string {
   return blockFillCss(blockHue(block));
@@ -102,6 +142,7 @@ function showScreen(id: ScreenId): void {
     el.hidden = !active;
     el.classList.toggle("hidden", !active);
   }
+  if (id === "playing") scheduleFitBoard();
 }
 
 function setResultOverlayVisible(visible: boolean): void {
@@ -178,6 +219,7 @@ async function startPlay(): Promise<void> {
     renderer = new Renderer(WIDTH, HEIGHT);
     renderer.attachTo("game-container");
   }
+  scheduleFitBoard();
   const startedAtMs = Date.now();
   playRecord = new PlayRecordBuilder(startedAtMs);
   game = new Game(WIDTH, HEIGHT, {
@@ -382,6 +424,13 @@ btnRetry.disabled = true;
 requestAdsIn(adTitle);
 requestAdsIn(adSideLeft);
 requestAdsIn(adSideRight);
+
+globalThis.addEventListener("resize", () => {
+  if (!screens.playing.hidden) scheduleFitBoard();
+});
+globalThis.visualViewport?.addEventListener("resize", () => {
+  if (!screens.playing.hidden) scheduleFitBoard();
+});
 
 if ("serviceWorker" in navigator) {
   globalThis.addEventListener("load", () => {
