@@ -19,7 +19,15 @@ export type GameEvent =
   | { type: "moved" }
   | { type: "rotated" }
   | { type: "locked" }
-  | { type: "cleared"; scoreDelta: number }
+  | {
+    type: "cleared";
+    /** Numeric approximation (legacy consumers, play log). */
+    scoreDelta: number;
+    /** Exact rational delta for the score popup. */
+    scoreRational: Rational;
+    /** Blocks that vanished, captured before gravity (for clear effects). */
+    cells: { x: number; y: number; block: Block }[];
+  }
   | { type: "levelup"; level: number }
   | { type: "gameover" };
 
@@ -233,7 +241,21 @@ export class Game {
       if (matches.length === 0) break;
       const delta = totalRationalScore(matches);
       this.#score = this.#score.add(delta);
-      this.#onEvent?.({ type: "cleared", scoreDelta: delta.toNumber() });
+      const cleared = new Map<string, { x: number; y: number; block: Block }>();
+      for (const m of matches) {
+        for (const c of m.cells) {
+          const block = this.#board.get(c.x, c.y);
+          if (block) cleared.set(`${c.x},${c.y}`, { ...c, block });
+        }
+      }
+      if (cleared.size === 0) break;
+      const clearedCells = [...cleared.values()];
+      this.#onEvent?.({
+        type: "cleared",
+        scoreDelta: delta.toNumber(),
+        scoreRational: delta,
+        cells: clearedCells,
+      });
       this.refreshDesign();
       if (
         this.#design.forcedGameOver.negativeScore && this.#score.isNegative()
@@ -241,12 +263,7 @@ export class Game {
         this.emitGameOver();
         return;
       }
-      const cleared = new Map<string, { x: number; y: number }>();
-      for (const m of matches) {
-        for (const c of m.cells) cleared.set(`${c.x},${c.y}`, c);
-      }
-      if (cleared.size === 0) break;
-      this.#board.clearCells([...cleared.values()]);
+      this.#board.clearCells(clearedCells);
       this.#board.applyGravity();
     }
   }

@@ -2,7 +2,7 @@ import {
   assert,
   assertEquals,
 } from "https://deno.land/std@0.203.0/testing/asserts.ts";
-import { Game } from "./game.ts";
+import { Game, type GameEvent } from "./game.ts";
 import { FallingPair, num, op } from "./piece.ts";
 import { designForScore } from "./level-design.ts";
 import { rational } from "./rational.ts";
@@ -294,6 +294,131 @@ Deno.test("onEvent: moved rotated locked cleared levelup gameover", () => {
   assert(events.includes("locked"));
   assert(events.includes("cleared"));
   assert(events.includes("levelup"));
+});
+
+Deno.test("onEvent: cleared は消去セルと厳密なスコア差分をエフェクト向けに渡す", () => {
+  const events: GameEvent[] = [];
+  const game = new Game(8, 10, {
+    current: pair(num(9), num(9)),
+    next: pair(num(9), num(9)),
+    onEvent: (ev) => events.push(ev),
+  });
+  game.seedBlocks([
+    { x: 0, y: 9, block: num(1) },
+    { x: 1, y: 9, block: op("/") },
+    { x: 2, y: 9, block: num(3) },
+  ]);
+  game.hardDrop();
+  const clear = events.find((e) => e.type === "cleared");
+  assert(clear && clear.type === "cleared");
+  assertEquals(clear.scoreDelta, 1 / 3);
+  assertEquals(clear.scoreRational, rational(1, 3));
+  assertEquals(
+    clear.cells.map((c) => [c.x, c.y]),
+    [[0, 9], [1, 9], [2, 9]],
+  );
+  assertEquals(clear.cells.map((c) => c.block), [num(1), op("/"), num(3)]);
+});
+
+Deno.test("一つの演算子を中心に上下左右が同時に消えるとき、演算子は1回だけ消えスコアは合計になる", () => {
+  const clearedEvents: Extract<GameEvent, { type: "cleared" }>[] = [];
+  const game = new Game(8, 10, {
+    current: pair(op("+"), num(1)),
+    next: pair(num(7), num(8)),
+    position: { x: 2, y: 1 },
+    onEvent: (ev) => {
+      if (ev.type === "cleared") clearedEvents.push(ev);
+    },
+  });
+  // 横 2+3=5 と縦 1+5=6 が演算子 + (2,8) を共有する盤面
+  game.seedBlocks([
+    { x: 1, y: 9, block: num(2) },
+    { x: 1, y: 8, block: num(2) },
+    { x: 2, y: 9, block: num(5) },
+    { x: 3, y: 9, block: num(4) },
+    { x: 3, y: 8, block: num(3) },
+  ]);
+  game.rotateCW();
+  game.rotateCW();
+  game.hardDrop();
+
+  assertEquals(clearedEvents.length, 1);
+  const clear = clearedEvents[0];
+  assertEquals(clear.scoreDelta, 11);
+  assertEquals(clear.scoreRational, rational(11));
+  assertEquals(game.scoreRational, rational(11));
+
+  const coords = clear.cells.map((c) => [c.x, c.y]);
+  assertEquals(coords.length, 5);
+  for (const expected of [[1, 8], [2, 7], [2, 8], [2, 9], [3, 8]]) {
+    assertEquals(
+      coords.filter(([x, y]) => x === expected[0] && y === expected[1]).length,
+      1,
+    );
+  }
+  const sharedOps = clear.cells.filter((c) => c.x === 2 && c.y === 8);
+  assertEquals(sharedOps.length, 1);
+  assertEquals(sharedOps[0].block, op("+"));
+
+  // 数式に使われなかった接地ブロックだけが最下段に残る
+  assertEquals(game.getGrid().flat().filter((c) => c !== null).length, 2);
+  assertEquals(game.getCell(1, 9), num(2));
+  assertEquals(game.getCell(3, 9), num(4));
+  for (let x = 0; x < 8; x++) {
+    let seenEmpty = false;
+    for (let y = 9; y >= 0; y--) {
+      if (game.getCell(x, y) === null) seenEmpty = true;
+      else assertEquals(seenEmpty, false, `floating block at (${x}, ${y})`);
+    }
+  }
+});
+
+Deno.test("空中の数式は消えず、接地したあとだけ消去され残りは重力で詰まる", () => {
+  const clearedEvents: Extract<GameEvent, { type: "cleared" }>[] = [];
+  const game = new Game(8, 10, {
+    current: pair(op("+"), num(9)),
+    next: pair(num(8), num(8)),
+    position: { x: 1, y: 5 },
+    onEvent: (ev) => {
+      if (ev.type === "cleared") clearedEvents.push(ev);
+    },
+  });
+  game.seedBlocks([
+    { x: 0, y: 9, block: num(1) },
+    { x: 2, y: 9, block: num(3) },
+    { x: 4, y: 9, block: num(7) },
+  ]);
+  game.rotateCW();
+  game.rotateCW();
+  game.rotateCW(); // 横並び: (1,5)=+, (2,5)=9
+
+  assertEquals(clearedEvents.length, 0);
+  game.tick();
+  assertEquals(clearedEvents.length, 0);
+
+  game.hardDrop();
+  assertEquals(clearedEvents.length, 1);
+  const clear = clearedEvents[0];
+  assertEquals(clear.scoreRational, rational(4));
+  assertEquals(
+    clear.cells.map((c) => [c.x, c.y]),
+    [[0, 9], [1, 9], [2, 9]],
+  );
+  // 消去されたセルはすべて地面に接地していた
+  for (const c of clear.cells) {
+    assertEquals(c.y, 9);
+  }
+  // 消去後は重力で詰まり、浮いたブロックや消えたセルの残骸はない
+  assertEquals(game.getGrid().flat().filter((c) => c !== null).length, 2);
+  assertEquals(game.getCell(2, 9), num(9));
+  assertEquals(game.getCell(4, 9), num(7));
+  for (let x = 0; x < 8; x++) {
+    let seenEmpty = false;
+    for (let y = 9; y >= 0; y--) {
+      if (game.getCell(x, y) === null) seenEmpty = true;
+      else assertEquals(seenEmpty, false, `floating block at (${x}, ${y})`);
+    }
+  }
 });
 
 Deno.test("onEvent: constructor gameover", () => {

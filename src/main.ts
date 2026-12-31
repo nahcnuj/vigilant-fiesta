@@ -5,11 +5,7 @@ import { createGameController } from "./input/controller.ts";
 import { createKeyboardSource } from "./input/keyboard.ts";
 import { createTouchPadSource } from "./input/touch.ts";
 import { attachSources } from "./input/source.ts";
-import {
-  OperationGuide,
-  isFirstPlay,
-  isTouchDevice,
-} from "./guide.ts";
+import { isFirstPlay, isTouchDevice, OperationGuide } from "./guide.ts";
 import { blockHue, blockLabel, nextPreview } from "./renderer/layout.ts";
 import { blockFillCss } from "./renderer/fill.ts";
 import { audio } from "./audio.ts";
@@ -23,9 +19,9 @@ import {
   sendXEvent,
 } from "./analytics.ts";
 import {
-  PlayRecordBuilder,
   encodePlayLog,
   getOrCreatePlayerId,
+  PlayRecordBuilder,
 } from "./play-record.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
@@ -124,6 +120,18 @@ function updateHud(): void {
   nextSecondaryEl.style.background = blockFill(game.next.secondary);
 }
 
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function popScoreHud(): void {
+  scoreEl.classList.remove("score-pop");
+  // Force a reflow so rapid consecutive clears replay the animation.
+  void scoreEl.offsetWidth;
+  scoreEl.classList.add("score-pop");
+}
+
 function activeCells() {
   if (!game || game.isGameOver) return [];
   return game.current.blocksAt(game.position.x, game.position.y);
@@ -161,6 +169,7 @@ async function startPlay(): Promise<void> {
   btnRetry.disabled = true;
   setResultOverlayVisible(false);
   stopPlayLoop();
+  renderer?.clearEffects();
   resetGame();
   playEnded = false;
 
@@ -188,6 +197,12 @@ async function startPlay(): Promise<void> {
         case "cleared":
           playRecord?.recordClear(ev.scoreDelta);
           audio.playSe("clear");
+          renderer?.triggerClearEffect(
+            ev.cells,
+            ev.scoreRational,
+            prefersReducedMotion(),
+          );
+          popScoreHud();
           break;
         case "levelup":
           audio.playSe("levelup");
@@ -309,6 +324,7 @@ function endPlay(): void {
   }
   sendXEvent(finalScore);
   if (game && renderer) {
+    renderer.clearEffects();
     renderer.render(game, []);
     updateHud();
   }
