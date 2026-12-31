@@ -69,16 +69,23 @@ const playerId = getOrCreatePlayerId();
 let playEnded = false;
 let fitRaf = 0;
 
+function getAppContentWidth(): number {
+  const app = document.getElementById("app");
+  if (!app) return Math.min(globalThis.innerWidth - 24, 640);
+  return app.clientWidth;
+}
+
+function getViewportHeight(): number {
+  return globalThis.visualViewport?.height ?? globalThis.innerHeight;
+}
+
 function fitBoardToViewport(): void {
   if (!renderer) return;
-  const app = document.getElementById("app");
   const playLayout = document.getElementById("play-layout");
   const hud = document.getElementById("hud-left");
   const footer = document.getElementById("site-footer");
-  const vh = globalThis.visualViewport?.height ?? globalThis.innerHeight;
-  const appW = app
-    ? app.clientWidth
-    : Math.min(globalThis.innerWidth - 24, 640);
+  const vh = getViewportHeight();
+  const appW = getAppContentWidth();
   const hudH = hud ? hud.getBoundingClientRect().height : 0;
   const footerH = footer && !footer.hidden
     ? footer.getBoundingClientRect().height
@@ -99,11 +106,61 @@ function fitBoardToViewport(): void {
   renderer.fit(availW, availH);
 }
 
+function fitGameToViewport(): void {
+  const content = document.getElementById("game-content");
+  const app = document.getElementById("app");
+  if (!content || !app) {
+    fitBoardToViewport();
+    return;
+  }
+
+  // Reset scaling to measure natural layout.
+  content.style.transform = "";
+  app.style.minHeight = "";
+
+  const footer = document.getElementById("site-footer");
+  const vh = getViewportHeight();
+  const bodyStyles = getComputedStyle(document.body);
+  const padTop = parseFloat(bodyStyles.paddingTop) || 0;
+  const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
+  const footerH = footer && !footer.hidden
+    ? footer.getBoundingClientRect().height
+    : 0;
+  const footerReserve = footerH > 0 ? footerH + 16 : 8;
+  const availW = getAppContentWidth();
+
+  // Use the board's natural/base size as the mobile baseline, then scale the
+  // whole content (title/HUD/board) uniformly. This keeps everything proportional.
+  if (renderer && !screens.playing.hidden) {
+    renderer.fit(320, 400);
+  }
+
+  const rect = content.getBoundingClientRect();
+  const naturalW = rect.width || content.offsetWidth || availW;
+  const naturalH = rect.height || content.offsetHeight || 1;
+  const baseTop = rect.top;
+  const availHFromTop = Math.max(240, vh - baseTop - padBottom - footerReserve);
+
+  // Uniformly scale the whole game content (title/HUD/board/etc.) to fill
+  // the viewport while preserving aspect ratio.
+  const rawScale = Math.min(availW / naturalW, availHFromTop / naturalH);
+  // Allow upscale on large/wide screens; allow mild downscale on small screens.
+  // Title screen can scroll, so avoid shrinking it below 1.
+  const minScale = screens.playing.hidden ? 1 : 0.6;
+  const scale = Math.min(Math.max(rawScale, minScale), 3);
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  content.style.transformOrigin = "top center";
+  content.style.transform = `scale(${safeScale})`;
+  // Reserve layout space for the scaled content so fixed footer doesn't overlap.
+  app.style.minHeight = `${Math.ceil(naturalH * safeScale + (baseTop - padTop))}px`;
+}
+
 function scheduleFitBoard(): void {
   if (fitRaf) cancelAnimationFrame(fitRaf);
   fitRaf = requestAnimationFrame(() => {
     fitRaf = 0;
-    fitBoardToViewport();
+    fitGameToViewport();
     paint();
   });
 }
@@ -142,7 +199,7 @@ function showScreen(id: ScreenId): void {
     el.hidden = !active;
     el.classList.toggle("hidden", !active);
   }
-  if (id === "playing") scheduleFitBoard();
+  scheduleFitBoard();
 }
 
 function setResultOverlayVisible(visible: boolean): void {
@@ -426,7 +483,10 @@ requestAdsIn(adSideLeft);
 requestAdsIn(adSideRight);
 
 globalThis.addEventListener("resize", () => {
-  if (!screens.playing.hidden) scheduleFitBoard();
+  scheduleFitBoard();
+});
+globalThis.visualViewport?.addEventListener("resize", () => {
+  scheduleFitBoard();
 });
 globalThis.visualViewport?.addEventListener("resize", () => {
   if (!screens.playing.hidden) scheduleFitBoard();
