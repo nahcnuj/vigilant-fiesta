@@ -386,12 +386,14 @@ Deno.test("ルール改定はゲーム開始時の now で固定されプレイ�
   const revised = { ...baseline, level: 2, scoreThreshold: 0 };
   const schedule = [
     { effectiveFrom: "2020-01-01", designs: [baseline] },
-    { effectiveFrom: "2027-01-03", designs: [revised] }, // next-week start (JST)
+    // Effective date is in the past relative to real clock, so a buggy
+    // implementation that re-reads "now" during play would switch to revised.
+    { effectiveFrom: "2026-06-01", designs: [revised] },
   ];
 
   // Started before the effective date: uses baseline for the whole session.
   const before = new Game(8, 10, {
-    now: new Date("2027-01-02T12:00:00+09:00"),
+    now: new Date("2026-05-31T12:00:00+09:00"),
     schedule,
     rng: () => 0.4,
   });
@@ -402,12 +404,15 @@ Deno.test("ルール改定はゲーム開始時の now で固定されプレイ�
     { x: 2, y: 9, block: num(5) },
   ]);
   before.hardDrop();
-  // Score increased, but the rule set stays the one selected at start (baseline).
+  // Score increased (25). If refreshDesign re-evaluated using the real clock
+  // (past effectiveFrom) it would promote to revised level 2; fixed `now`
+  // keeps the baseline rule for this session.
+  assertEquals(before.score, 25);
   assertEquals(before.level, 0);
 
   // Started on/after the effective date: uses revised rule.
   const after = new Game(8, 10, {
-    now: new Date("2027-01-03T00:00:00+09:00"),
+    now: new Date("2026-06-01T00:00:00+09:00"),
     schedule,
     rng: () => 0.4,
   });
