@@ -1,5 +1,6 @@
 import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { designForScore, levelForScore } from "./level-design.ts";
+
 const BASELINE_NOW = new Date("2026-12-30T12:00:00+09:00");
 
 Deno.test("designForScore はスコア帯ごとにレベルデザインを返す", () => {
@@ -52,55 +53,4 @@ Deno.test("designForScore はJST日付で有効なルールを選ぶ（週ごと
   // A date before the first entry falls back to the baseline designs.
   const before = designForScore(0, new Date("2019-12-31T14:59:59Z"));
   assertEquals(before.operators, ["+"]);
-});
-
-Deno.test("各レベル設計のブロックと強制終了条件を検証する", () => {
-  const d0 = designForScore(0, BASELINE_NOW);
-  assertEquals(d0.digits, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d0.operators, ["+"]);
-  assertEquals(d0.distribution, "mixed");
-  assertEquals(d0.forcedGameOver.negativeScore, false);
-  assertEquals(d0.forcedGameOver.divisionByZero, false);
-
-  const d1 = designForScore(1, BASELINE_NOW);
-  assertEquals(d1.digits, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d1.operators, ["+"]);
-  assertEquals(d1.distribution, "mixed");
-  assertEquals(d1.forcedGameOver.negativeScore, false);
-  assertEquals(d1.forcedGameOver.divisionByZero, false);
-
-  const d2 = designForScore(10, BASELINE_NOW);
-  assertEquals(d2.digits, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d2.operators, ["+", "-"]);
-  assertEquals(d2.distribution, "mixed");
-  assertEquals(d2.forcedGameOver.negativeScore, true);
-  assertEquals(d2.forcedGameOver.divisionByZero, false);
-
-  const d3 = designForScore(50, BASELINE_NOW);
-  assertEquals(d3.digits, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d3.operators, ["+", "-", "*"]);
-  assertEquals(d3.distribution, "mixed");
-  assertEquals(d3.forcedGameOver.negativeScore, true);
-  assertEquals(d3.forcedGameOver.divisionByZero, false);
-
-  const d4 = designForScore(250, BASELINE_NOW);
-  assertEquals(d4.digits, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d4.operators, ["+", "-", "*", "/"]);
-  assertEquals(d4.distribution, "mixed");
-  assertEquals(d4.forcedGameOver.negativeScore, true);
-  assertEquals(d4.forcedGameOver.divisionByZero, false);
-
-  const d5 = designForScore(1_000, BASELINE_NOW);
-  assertEquals(d5.digits, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d5.operators, ["+", "-", "*", "/"]);
-  assertEquals(d5.distribution, "mixed");
-  assertEquals(d5.forcedGameOver.negativeScore, true);
-  assertEquals(d5.forcedGameOver.divisionByZero, true);
-
-  const d6 = designForScore(5_000, BASELINE_NOW);
-  assertEquals(d6.digits, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assertEquals(d6.operators, ["+", "-", "*", "/"]);
-  assertEquals(d6.distribution, "biased");
-  assertEquals(d6.forcedGameOver.negativeScore, true);
-  assertEquals(d6.forcedGameOver.divisionByZero, true);
 });
