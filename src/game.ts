@@ -1,10 +1,5 @@
 import { Board, type Cell } from "./board.ts";
-import {
-  designForScore,
-  type LevelDesign,
-  RULE_SCHEDULE,
-  type RuleScheduleEntry,
-} from "./level-design.ts";
+import { designForScore, type LevelDesign } from "./level-design.ts";
 import { type Block, FallingPair, type PairView, randomPair } from "./piece.ts";
 import {
   findFormulas,
@@ -38,8 +33,6 @@ export interface GameOptions {
   design?: LevelDesign;
   /** Date used to select the effective weekly rule set (defaults to now). */
   now?: Date;
-  /** Rule schedule to resolve designs from (defaults to RULE_SCHEDULE). */
-  schedule?: readonly RuleScheduleEntry[];
   onEvent?: (ev: GameEvent) => void;
 }
 
@@ -55,7 +48,6 @@ export class Game {
   #gameOver = false;
   readonly #rng: () => number;
   readonly #now: Date;
-  readonly #schedule: readonly RuleScheduleEntry[];
   readonly #onEvent?: (ev: GameEvent) => void;
 
   constructor(
@@ -66,9 +58,7 @@ export class Game {
     this.#rng = options.rng ?? Math.random;
     this.#onEvent = options.onEvent;
     this.#now = options.now ?? new Date();
-    this.#schedule = options.schedule ?? RULE_SCHEDULE;
-    this.#design = options.design ??
-      designForScore(0, this.#now, this.#schedule);
+    this.#design = options.design ?? designForScore(0, this.#now);
     this.#level = this.#design.level;
     this.#board = new Board(width, height);
     // Clone option pairs so external rotateCW cannot mutate session orientation.
@@ -152,10 +142,9 @@ export class Game {
   }
 
   private refreshDesign(): void {
-    // `now` and the schedule are fixed at game start so a rule revision
-    // scheduled for a later week never takes effect mid-session (only from the
-    // next play/week).
-    const next = designForScore(this.score, this.#now, this.#schedule);
+    // `now` is fixed at game start so a rule revision scheduled for a later
+    // week never takes effect mid-session (only from the next play/week).
+    const next = designForScore(this.score, this.#now);
     if (next.level <= this.#design.level) return;
     this.#design = next;
     const prevLevel = this.#level;

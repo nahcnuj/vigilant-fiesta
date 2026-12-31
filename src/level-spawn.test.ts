@@ -1,6 +1,9 @@
 import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
-import { designForLevel } from "./level-design.ts";
+import { designForScore } from "./level-design.ts";
 import { randomPair } from "./piece.ts";
+
+const NOW = new Date("2026-12-30T12:00:00+09:00");
+const LEVEL_SCORES = [0, 0, 10, 50, 250, 1000, 5000];
 
 function sequence(values: number[]): () => number {
   let index = 0;
@@ -9,7 +12,7 @@ function sequence(values: number[]): () => number {
 
 Deno.test("レベル0〜5のペアは数字2個または数字と記号の組み合わせになる", () => {
   for (let level = 0; level <= 5; level++) {
-    const design = designForLevel(level);
+    const design = designForScore(LEVEL_SCORES[level], NOW);
 
     const numberPair = randomPair(sequence([0.1, 0.4, 0.4]), design);
     assertEquals(
@@ -27,7 +30,7 @@ Deno.test("レベル0〜5のペアは数字2個または数字と記号の組み
 
 Deno.test("レベル0〜5は数字と記号が2:1の割合で出現する", () => {
   for (let level = 0; level <= 5; level++) {
-    const design = designForLevel(level);
+    const design = designForScore(LEVEL_SCORES[level], NOW);
     let numbers = 0;
     let operators = 0;
 
@@ -47,7 +50,7 @@ Deno.test("レベル0〜5は数字と記号が2:1の割合で出現する", () =
 });
 
 Deno.test("レベル6以降のペアは同種ブロックに偏る", () => {
-  const design = designForLevel(6);
+  const design = designForScore(5000, NOW);
 
   const numberPair = randomPair(sequence([0.25, 0.4, 0.4]), design);
   assertEquals(
