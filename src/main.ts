@@ -72,23 +72,29 @@ let fitRaf = 0;
 function fitBoardToViewport(): void {
   if (!renderer) return;
   const app = document.getElementById("app");
-  const header = document.getElementById("site-header");
+  const playLayout = document.getElementById("play-layout");
   const hud = document.getElementById("hud-left");
   const footer = document.getElementById("site-footer");
-  const vh = globalThis.innerHeight;
+  const vh = globalThis.visualViewport?.height ?? globalThis.innerHeight;
   const appW = app
     ? app.clientWidth
     : Math.min(globalThis.innerWidth - 24, 640);
-  const headerH = header ? header.getBoundingClientRect().height : 0;
   const hudH = hud ? hud.getBoundingClientRect().height : 0;
   const footerH = footer && !footer.hidden
     ? footer.getBoundingClientRect().height
     : 0;
   const bodyStyles = getComputedStyle(document.body);
-  const padY = (parseFloat(bodyStyles.paddingTop) || 0) +
-    (parseFloat(bodyStyles.paddingBottom) || 0);
-  // Reserve space for header, HUD, footer, layout gaps, and a small margin.
-  const availH = Math.max(240, vh - padY - headerH - hudH - footerH - 56);
+  const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
+  const layoutTop = playLayout ? playLayout.getBoundingClientRect().top : 0;
+  const gap = playLayout
+    ? (parseFloat(getComputedStyle(playLayout).rowGap) || 0)
+    : 0;
+  // Reserve space for HUD, footer, padding, and a small margin below the board.
+  const bottomReserve = padBottom + (footerH > 0 ? footerH + 16 : 8);
+  const availH = Math.max(
+    240,
+    vh - layoutTop - hudH - gap - bottomReserve,
+  );
   const availW = Math.max(200, appW - 8);
   renderer.fit(availW, availH);
 }
@@ -420,6 +426,9 @@ requestAdsIn(adSideLeft);
 requestAdsIn(adSideRight);
 
 globalThis.addEventListener("resize", () => {
+  if (!screens.playing.hidden) scheduleFitBoard();
+});
+globalThis.visualViewport?.addEventListener("resize", () => {
   if (!screens.playing.hidden) scheduleFitBoard();
 });
 
