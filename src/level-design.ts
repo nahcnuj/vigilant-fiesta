@@ -29,13 +29,13 @@ export interface LevelDesign {
  * regardless of release timing. Add new entries with an `effectiveFrom` of the
  * target week's Sunday (YYYY-MM-DD in JST) and a designs file under src/levels/.
  */
-export interface RuleScheduleEntry {
+interface RuleScheduleEntry {
   /** Effective-from date (JST calendar date, YYYY-MM-DD), inclusive. */
   readonly effectiveFrom: string;
   readonly designs: readonly LevelDesign[];
 }
 
-export const RULE_SCHEDULE: readonly RuleScheduleEntry[] = [
+const RULE_SCHEDULE: readonly RuleScheduleEntry[] = [
   { effectiveFrom: "2020-01-05", designs: DESIGNS_2020_01_05 },
 ];
 
