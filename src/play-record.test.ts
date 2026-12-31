@@ -569,7 +569,7 @@ Deno.test("any generated legitimate play log can be sent to GA4 and pass validat
   }
 });
 
-Deno.test("PlayRecordBuilder embeds play start time (v2) in the play log", () => {
+Deno.test("PlayRecordBuilder embeds play start time in the play log", () => {
   const startedAtMs = Date.parse("2026-12-26T23:50:00+09:00");
   const b = new PlayRecordBuilder(startedAtMs);
   b.recordClear(10);
@@ -608,7 +608,7 @@ Deno.test("play logs missing startedAtMs are rejected", () => {
 });
 
 Deno.test("validatePlayRecord rejects unsupported versions", () => {
-  const result = validatePlayRecord({ ...sampleRecord(), version: 1 });
+  const result = validatePlayRecord({ ...sampleRecord(), version: 2 });
   assertEquals(result.valid, false);
   assert(result.reasons.includes("unsupported_version"));
 });

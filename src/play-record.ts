@@ -14,7 +14,7 @@ import { levelForScore } from "./level-design.ts";
 import { v7 as uuidv7 } from "npm:uuid@11.1.0";
 
 /** Current play log format version. Bump whenever its fields/layout change. */
-export const PLAY_RECORD_VERSION = 2;
+export const PLAY_RECORD_VERSION = 1;
 
 /** Upper bounds that keep any valid record's encoded play log within 100 chars. */
 const MAX_SCORE = 1_000_000_000;
