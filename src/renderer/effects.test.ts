@@ -175,3 +175,12 @@ Deno.test("phase/alpha/scale helpers stay within 0..1 progress bounds", () => {
   assertEquals(ringAlpha(1), 0);
   assert(ringRadius(1, 40) > ringRadius(0, 40));
 });
+
+Deno.test("formatScoreDelta formats Q(sqrt(2)) compound and negative deltas unambiguously", () => {
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(4))), "+4√2");
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(-1))), "−√2");
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(1, 3))), "+(1/3)√2");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(3), Rational.of(4))), "+(3+4√2)");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(1), Rational.of(-1))), "−(√2-1)");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(3), Rational.of(-4))), "−(4√2-3)");
+});

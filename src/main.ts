@@ -22,6 +22,7 @@ import {
   addHighScore,
   displayPlayerName,
   encodePlayLog,
+  formatHighScoreScore,
   getOrCreatePlayerIdentity,
   loadHighScores,
   PlayRecordBuilder,
@@ -31,7 +32,6 @@ import {
 import { getWeekWindowContaining } from "../scripts/fetch-ranking.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
-import { Rational } from "./rational.ts";
 import { Quadratic } from "./quadratic.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
@@ -431,21 +431,6 @@ function formatRankingSeason(now: Date = new Date()): string {
   return `シーズン: ${toDate(w.start)} 00:00 〜 ${toDate(w.end)} 23:59 (JST)`;
 }
 
-function scoreDisplay(entry: HighScoreEntry): string {
-  // Stored scores are rounded to 0.1; reconstruct rational-ish display.
-  const n = entry.score;
-  if (Number.isInteger(n)) return String(n);
-  // common case 1 decimal from division; show as fraction when denominator small? keep decimal+fraction style not needed in list
-  // represent as reduced fraction of tenths
-  const tenths = Math.round(n * 10);
-  const g = (a: number, b: number): number => b === 0 ? a : g(b, a % b);
-  const gg = g(Math.abs(tenths), 10);
-  const num = tenths / gg;
-  const den = 10 / gg;
-  if (den === 1) return String(num);
-  return `${num}/${den}`;
-}
-
 function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; at: number; score: number; name: string }): void {
   if (!highscoreListEl) return;
   highscoreListEl.replaceChildren();
@@ -476,7 +461,7 @@ function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; 
     name.textContent = displayPlayerName(entry.name) + (self ? " (あなた)" : "");
     const score = document.createElement("span");
     score.className = "highscore-score";
-    score.textContent = scoreDisplay(entry);
+    score.textContent = formatHighScoreScore(entry.score);
     li.append(rankEl, name, score);
     return li;
   };
@@ -621,13 +606,16 @@ function endPlay(): void {
   }
 
   const playedAt = Date.now();
+  // Match the decimal precision stored by addHighScore so highlight lookups
+  // by exact score equality find this entry even for irrational √2 scores.
+  const rankingScore = Math.round(finalScore * 1e6) / 1e6;
   const ranking = addHighScore({
     name: playerName,
-    score: finalScore,
+    score: rankingScore,
     at: playedAt,
     id: playerId,
   });
-  renderHighScores(ranking, { id: playerId, at: playedAt, score: finalScore, name: playerName });
+  renderHighScores(ranking, { id: playerId, at: playedAt, score: rankingScore, name: playerName });
   syncPlayerNameInput();
 
   const shareContainer = document.getElementById("share-buttons");

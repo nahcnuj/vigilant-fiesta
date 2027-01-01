@@ -216,3 +216,36 @@ Deno.test("斜め左下方向は右上端から読む（引き算の向き）", 
   // Canonical down-left reading starts at top-right: 7 - 3 = 4
   assertEquals(totalQuadraticScore(m), Quadratic.of(rational(0), rational(4)));
 });
+
+Deno.test("斜めスコアが負の場合もQ(sqrt(2))で厳密に負になる", () => {
+  const board = new Board(8, 10);
+  // Bottom-left corner diagonal (5,7)-(6,8)-(7,9): 2 - 7 = -5 -> -5√2
+  board.placeBlocks([
+    { x: 5, y: 7, block: num(2) },
+    { x: 6, y: 8, block: op("-") },
+    { x: 7, y: 9, block: num(7) },
+  ]);
+  const m = findFormulas(board);
+  assertEquals(m.length, 1);
+  assertEquals(m[0].diagonal, true);
+  assertEquals(m[0].rational, rational(-5));
+  const total = totalQuadraticScore(m);
+  assertEquals(total, Quadratic.of(rational(0), rational(-5)));
+  assertEquals(total.isNegative(), true);
+  assertEquals(total.toNumber(), -5 * Math.SQRT2);
+});
+
+Deno.test("盤面端の短い対角線や非正方盤でも斜め検出は漏れ・重複・範囲外参照をしない", () => {
+  const board = new Board(4, 3);
+  // On a 4x3 board, down-left diagonals span s = x + y in [2, 3].
+  // s = 2 gives (2,0),(1,1),(0,2) (empty); s = 3 gives (3,0),(2,1),(1,2) -> 9+9=18.
+  board.placeBlocks([
+    { x: 3, y: 0, block: num(9) },
+    { x: 2, y: 1, block: op("+") },
+    { x: 1, y: 2, block: num(9) },
+  ]);
+  const m = findFormulas(board);
+  assertEquals(m.length, 1);
+  assertEquals(m[0].cells, [{ x: 3, y: 0 }, { x: 2, y: 1 }, { x: 1, y: 2 }]);
+  assertEquals(totalQuadraticScore(m), Quadratic.of(rational(0), rational(18)));
+});

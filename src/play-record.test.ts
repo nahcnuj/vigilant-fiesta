@@ -14,6 +14,7 @@ import {
   encodePlayLog,
   displayPlayerName,
   expectedLevelForScore,
+  formatHighScoreScore,
   formatStoredPlayerId,
   generateUuidV7,
   getOrCreatePlayerId,
@@ -716,4 +717,53 @@ Deno.test("play log rejects tampered or invalid startedAtMs", () => {
     ).reasons.includes("invalid_start_time"),
     true,
   );
+});
+
+Deno.test("PlayRecordBuilder snapshot accepts sqrt(2) diagonal scores without changing 1e-9 threshold", () => {
+  const b = new PlayRecordBuilder();
+  b.recordClear(4 * Math.SQRT2);
+  const rawScore = 4 * Math.SQRT2;
+  const rec = b.snapshot({ playerId: SAMPLE_PLAYER_ID, score: rawScore, level: expectedLevelForScore(rawScore) });
+  assert(rec, "diagonal sqrt(2) score must produce a valid play record");
+  assertEquals(rec.score, rec.clearSum);
+
+  const log = encodePlayLog(rec);
+  const validated = validatePlayLog(log, {
+    score: rec.score,
+    playerId: rec.playerId,
+    level: rec.level,
+  });
+  assertEquals(validated.valid, true, validated.reasons.join(", "));
+
+  // Comparison threshold must remain 1e-9 (閾値変えない): a 1e-6 offset must fail.
+  const offByMicro = validatePlayLog(log, {
+    score: rec.score + 1e-6,
+    playerId: rec.playerId,
+    level: rec.level,
+  });
+  assertEquals(offByMicro.valid, false);
+  assert(offByMicro.reasons.includes("score_sum_mismatch"));
+});
+
+Deno.test("high scores preserve sqrt(2) score precision across add/load/save round trips", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const diagScore = 4 * Math.SQRT2;
+  const roundedDiag = Math.round(diagScore * 1e6) / 1e6;
+  const next = addHighScore({ name: "D", score: diagScore, at: 1 }, storage);
+  assertEquals(next[0].score, roundedDiag);
+  assertEquals(loadHighScores(storage)[0].score, roundedDiag);
+
+  saveHighScores(next, storage);
+  assertEquals(loadHighScores(storage)[0].score, roundedDiag);
+});
+
+Deno.test("formatHighScoreScore formats integers, tenth fractions and sqrt(2) approximations", () => {
+  assertEquals(formatHighScoreScore(10), "10");
+  assertEquals(formatHighScoreScore(0.5), "1/2");
+  assertEquals(formatHighScoreScore(4 * Math.SQRT2), (4 * Math.SQRT2).toFixed(2));
+  assertEquals(formatHighScoreScore(Math.round(4 * Math.SQRT2 * 1e6) / 1e6), (4 * Math.SQRT2).toFixed(2));
 });
