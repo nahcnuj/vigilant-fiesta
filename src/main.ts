@@ -209,6 +209,7 @@ function showScreen(id: ScreenId): void {
 function setResultOverlayVisible(visible: boolean): void {
   resultOverlay.hidden = !visible;
   resultOverlay.classList.toggle("hidden", !visible);
+  screens.playing.classList.toggle("result-shown", visible);
 }
 
 function updateHud(): void {
@@ -628,6 +629,10 @@ function endPlay(): void {
   document.title = `Score: ${decimal} | ${DEFAULT_PAGE_TITLE}`;
   btnRetry.disabled = true;
   setResultOverlayVisible(true);
+  // The result overlay is in flow so it never covers the final board or ads.
+  // Refit now that the content is taller so the result card and 300x300 ad
+  // stay within the viewport.
+  scheduleFitBoard();
 
   // Ad overlay on top-5 area (closable). Show even if ad may not fill.
   if (rankingAdOverlay) {
