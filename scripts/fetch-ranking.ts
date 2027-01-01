@@ -137,7 +137,8 @@ function sundayStartJst(now: Date): Date {
   return new Date(startOfDay.getTime() - diff * DAY_MS);
 }
 
-function formatJstDateTime(date: Date): string {
+/** Format a date as `YYYY/MM/DD HH:mm:ss` in Asia/Tokyo. */
+export function formatJstDateTime(date: Date): string {
   const { year, month, day, hour, minute, second } = jstDateParts(date);
   return `${year}/${pad2(month + 1)}/${pad2(day)} ${pad2(hour)}:${
     pad2(minute)

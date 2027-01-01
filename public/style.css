@@ -420,9 +420,16 @@ button:disabled {
   word-break: break-word;
 }
 
+.highscore-item.is-anonymous .highscore-name {
+  opacity: 0.55;
+}
+
 .highscore-score {
   flex: 0 0 auto;
+  min-width: 4.5rem;
+  text-align: right;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 .highscore-empty {
