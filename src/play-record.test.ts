@@ -8,12 +8,19 @@ import { sendGameOverEvent } from "./analytics.ts";
 import {
   PLAY_RECORD_VERSION,
   PlayRecordBuilder,
+  addHighScore,
   checksumPlayRecord,
   decodePlayLog,
   encodePlayLog,
   expectedLevelForScore,
+  formatStoredPlayerId,
   generateUuidV7,
   getOrCreatePlayerId,
+  getOrCreatePlayerIdentity,
+  loadHighScores,
+  parseStoredPlayerId,
+  saveHighScores,
+  setStoredPlayerName,
   validateGameOverEvent,
   validatePlayLog,
   validatePlayRecord,
@@ -83,6 +90,8 @@ Deno.test("getOrCreatePlayerId reuses stored id", () => {
   };
   const id = getOrCreatePlayerId(storage, 0);
   assertEquals(id, SAMPLE_PLAYER_ID);
+  // Legacy UUID-only values are migrated to NUL-delimited identity format.
+  assertEquals(store.get("ochimono:player-id"), `${SAMPLE_PLAYER_ID}\u0000Player`);
 });
 
 Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
@@ -93,7 +102,58 @@ Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
   };
   const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assertEquals(store.get("ochimono:player-id"), id);
+  assertEquals(store.get("ochimono:player-id"), `${id}\u0000Player`);
+});
+
+Deno.test("getOrCreatePlayerIdentity stores id and name as NUL-delimited value", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const identity = getOrCreatePlayerIdentity(storage, Date.UTC(2026, 0, 1));
+  assertEquals(identity.name, "Player");
+  assertEquals(store.get("ochimono:player-id"), `${identity.id}\u0000Player`);
+  const loaded = getOrCreatePlayerIdentity(storage, 0);
+  assertEquals(loaded, identity);
+});
+
+Deno.test("setStoredPlayerName keeps UUID and updates name", () => {
+  const store = new Map<string, string>([["ochimono:player-id", `${SAMPLE_PLAYER_ID}\u0000Old`]]);
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const next = setStoredPlayerName("Alice", storage, 0);
+  assertEquals(next, { id: SAMPLE_PLAYER_ID, name: "Alice" });
+  assertEquals(store.get("ochimono:player-id"), `${SAMPLE_PLAYER_ID}\u0000Alice`);
+});
+
+Deno.test("parseStoredPlayerId accepts NUL-delimited and legacy UUID values", () => {
+  assertEquals(parseStoredPlayerId(`${SAMPLE_PLAYER_ID}\u0000Alice`), { id: SAMPLE_PLAYER_ID, name: "Alice" });
+  assertEquals(parseStoredPlayerId(SAMPLE_PLAYER_ID), { id: SAMPLE_PLAYER_ID, name: "Player" });
+  assertEquals(parseStoredPlayerId("bad\u0000Alice"), null);
+  assertEquals(formatStoredPlayerId(SAMPLE_PLAYER_ID, "Alice"), `${SAMPLE_PLAYER_ID}\u0000Alice`);
+});
+
+Deno.test("load/save/add high scores keep top 5 by score", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  saveHighScores([
+    { name: "A", score: 10, at: 1 },
+    { name: "B", score: 30, at: 2 },
+    { name: "C", score: 20, at: 3 },
+    { name: "D", score: 5, at: 4 },
+    { name: "E", score: 40, at: 5 },
+    { name: "F", score: 1, at: 6 },
+  ], storage);
+  assertEquals(loadHighScores(storage).map((e) => [e.name, e.score]), [["E", 40], ["B", 30], ["C", 20], ["A", 10], ["D", 5]]);
+
+  const next = addHighScore({ name: "G", score: 25, at: 7 }, storage);
+  assertEquals(next.map((e) => e.name), ["E", "B", "G", "C", "A"]);
 });
 
 Deno.test("PlayRecordBuilder snapshot reflects clears and ticks", () => {

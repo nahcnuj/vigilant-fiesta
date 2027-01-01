@@ -286,6 +286,85 @@ button:disabled {
   text-align: left;
 }
 
+.player-name-label {
+  display: block;
+  margin-top: 0.65rem;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  text-align: left;
+}
+
+.player-name-input {
+  display: block;
+  width: min(100%, 12rem);
+  margin-top: 0.2rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.player-name-input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ranking {
+  margin: 0.25rem 0 0.5rem;
+  text-align: left;
+}
+
+.ranking-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+.highscore-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.highscore-item {
+  font-size: 0.88rem;
+}
+
+.highscore-item::marker {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.highscore-rank,
+.highscore-name,
+.highscore-score {
+  display: inline-block;
+}
+
+.highscore-rank {
+  width: 1.4rem;
+  opacity: 0.7;
+}
+
+.highscore-name {
+  min-width: 5.5rem;
+  margin-right: 0.5rem;
+  word-break: break-word;
+}
+
+.highscore-score {
+  font-variant-numeric: tabular-nums;
+}
+
+.highscore-empty {
+  list-style: none;
+  margin-left: -1.25rem;
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
 .ad-slot {
   margin: 1rem auto;
   width: min(100%, 18rem);
