@@ -1,10 +1,16 @@
 {
   "version": "5",
   "specifiers": {
+    "jsr:@deno/installer-shell-setup@*": "0.3.4",
     "npm:linkedom@0.18.0": "0.18.0",
     "npm:playwright@1.49.1": "1.49.1",
     "npm:playwright@1.66.1": "1.66.1",
     "npm:uuid@11.1.0": "11.1.0"
+  },
+  "jsr": {
+    "@deno/installer-shell-setup@0.3.4": {
+      "integrity": "48665d1a737d487cce6874bc97bba70a5aeffa7053aca3f60df93c6fab8963b4"
+    }
   },
   "npm": {
     "boolbase@1.0.0": {

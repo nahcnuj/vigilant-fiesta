@@ -81,6 +81,10 @@ export class Rational {
     return this.isFinite() && this.n < 0n;
   }
 
+  isInteger(): boolean {
+    return this.isFinite() && this.d === 1n;
+  }
+
   /** Numeric approximation for thresholds, analytics and legacy consumers. */
   toNumber(): number {
     if (!this.isFinite()) return this.n < 0n ? -Infinity : Infinity;
