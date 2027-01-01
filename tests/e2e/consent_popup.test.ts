@@ -207,6 +207,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           });
       };
       if (!(footer instanceof HTMLElement)) return null;
+      const style = getComputedStyle(footer);
       const rect = footer.getBoundingClientRect();
       const top = document.elementFromPoint(
         rect.left + rect.width / 2,
@@ -218,6 +219,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           checkVisibilityCSS: true,
         }),
         obscured: top === null || !footer.contains(top),
+        frameBackground: style.backgroundColor,
+        frameBorder: style.borderTopStyle,
+        frameBlur: style.backdropFilter,
         text: footer.innerText.trim(),
         settings: visible("consent-settings"),
         status: visible("consent-status"),
@@ -240,10 +244,13 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       state.status || state.toggle || state.details ||
       state.text !== "同意設定" ||
       state.visibleButtons.join(",") !== "consent-settings" ||
-      state.visibleLinks !== 0
+      state.visibleLinks !== 0 ||
+      state.frameBackground !== "rgba(0, 0, 0, 0)" ||
+      state.frameBorder !== "none" ||
+      state.frameBlur !== "none"
     ) {
       throw new Error(
-        `consent footer must show only the settings button on ${label}: ` +
+        `consent notice frame must be hidden and only the settings button remain on ${label}: ` +
           JSON.stringify(state),
       );
     }

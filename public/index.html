@@ -279,12 +279,10 @@ twq('config','ov0j6');
         const consent = readConsent();
         if (consent === 'granted') {
           loadGa();
-          status.textContent = 'アクセス解析・ランキング集計に同意しています';
           accept.hidden = true;
           decline.hidden = false;
           decline.textContent = '同意を取り消す';
         } else if (consent === 'denied') {
-          status.textContent = 'アクセス解析・ランキング集計のデータ送信は無効です';
           accept.hidden = false;
           accept.textContent = '同意する';
           decline.hidden = true;

@@ -1087,9 +1087,14 @@ button:disabled {
   margin: 0;
 }
 
-/* Once consent is decided, only the settings button remains visible. */
+/* Once decided, hide the notice frame and leave only the settings button. */
 #site-footer.privacy-note.consent-decided {
-  padding: 0.3rem 0.55rem;
+  width: auto;
+  padding: 0;
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .consent-controls {

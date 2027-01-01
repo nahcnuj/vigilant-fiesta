@@ -212,6 +212,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           });
       };
       if (!(el instanceof HTMLElement)) return null;
+      const style = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       const top = document.elementFromPoint(
         rect.left + rect.width / 2,
@@ -223,6 +224,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           checkVisibilityCSS: true,
         }),
         obscured: top === null || !el.contains(top),
+        frameBackground: style.backgroundColor,
+        frameBorder: style.borderTopStyle,
+        frameBlur: style.backdropFilter,
         text: el.innerText.trim(),
         settings: visible("consent-settings"),
         status: visible("consent-status"),
@@ -245,10 +249,44 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       state.status || state.toggle || state.details ||
       state.text !== "同意設定" ||
       state.visibleButtons.join(",") !== "consent-settings" ||
-      state.visibleLinks !== 0
+      state.visibleLinks !== 0 ||
+      state.frameBackground !== "rgba(0, 0, 0, 0)" ||
+      state.frameBorder !== "none" ||
+      state.frameBlur !== "none"
     ) {
       throw new Error(
-        `settled privacy footer must show only the consent settings button on ${screen}: ` +
+        `settled privacy footer must hide the consent frame and show only the settings button on ${screen}: ` +
+          JSON.stringify(state),
+      );
+    }
+  }
+
+  async function assertFooterNoticeFrame(
+    page: any,
+    screen: string,
+  ): Promise<void> {
+    const state = await page.evaluate(() => {
+      const el = document.getElementById("site-footer");
+      const status = document.getElementById("consent-status");
+      if (!(el instanceof HTMLElement) || !(status instanceof HTMLElement)) {
+        return null;
+      }
+      const style = getComputedStyle(el);
+      return {
+        background: style.backgroundColor,
+        border: style.borderTopStyle,
+        statusVisible: status.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+      };
+    });
+    if (
+      !state || !state.statusVisible ||
+      state.background === "rgba(0, 0, 0, 0)" || state.border === "none"
+    ) {
+      throw new Error(
+        `undecided privacy notice frame must remain visible on ${screen}: ` +
           JSON.stringify(state),
       );
     }
@@ -438,6 +476,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaInactive(page, gaRequests);
+        await assertFooterNoticeFrame(page, "before deciding");
         await dismissConsentPopup(page, "decline");
 
         const landmark = page.getByRole("contentinfo", {
