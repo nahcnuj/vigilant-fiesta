@@ -59,6 +59,8 @@ twq('config','ov0j6');
         <span class="rule-score">+42</span>
       </div>
       <p class="rule-caption">縦横に「数・演算・数」がそろうと消えてスコアに</p>
+      <label class="player-name-label" for="player-name-title">名前（空欄で匿名）</label>
+      <input id="player-name-title" class="player-name-input" type="text" maxlength="24" autocomplete="nickname" placeholder="匿名" />
       <button type="button" id="btn-start">スタート</button>
       <section id="controls-help" aria-label="操作方法">
         <h2 class="controls-heading">操作方法</h2>
@@ -127,10 +129,16 @@ twq('config','ov0j6');
             <img id="result-board" class="result-board" alt="最終盤面" width="120" height="150" />
             <div class="score-retry">
               <p id="result-score">Score: 0</p>
+              <label class="player-name-label" for="player-name">名前（空欄で匿名）</label>
+              <input id="player-name" class="player-name-input" type="text" maxlength="24" autocomplete="nickname" placeholder="匿名" />
               <button type="button" id="btn-retry" disabled>もう一度</button>
             </div>
             <div id="share-buttons" class="share-buttons"></div>
           </div>
+          <section class="ranking" aria-label="ハイスコアランキング">
+            <h3 class="ranking-title">ハイスコア Top 5</h3>
+            <ol id="highscore-list" class="highscore-list"></ol>
+          </section>
           <div class="ad-slot" id="ad-result" aria-label="広告">
             <ins class="adsbygoogle"
                  style="display:block"

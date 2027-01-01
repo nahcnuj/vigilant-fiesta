@@ -429,9 +429,11 @@ export function generateUuidV7(nowMs: number = Date.now()): string {
   return uuidv7({ msecs: Math.max(0, Math.floor(nowMs)) });
 }
 
-const PLAYER_ID_STORAGE_KEY = "ochimono:player-id";
+export const PLAYER_ID_STORAGE_KEY = "ochimono:player-id";
+export const DEFAULT_PLAYER_NAME = "";
+export const ANONYMOUS_PLAYER_NAME = "匿名";
 
-interface StorageLike {
+export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
@@ -444,29 +446,179 @@ function browserStorage(): StorageLike | null {
   }
 }
 
+export function normalizePlayerName(name: string): string {
+  let cleaned = "";
+  for (const ch of name) {
+    const code = ch.codePointAt(0) ?? 0;
+    // Strip NUL/control chars and DEL used as delimiters / unsafe text.
+    if (code <= 0x1f || code === 0x7f) continue;
+    cleaned += ch;
+  }
+  const trimmed = cleaned.trim();
+  // Empty name means anonymous (default). Keep it as empty string.
+  return trimmed.length > 0 ? trimmed.slice(0, 24) : DEFAULT_PLAYER_NAME;
+}
+
+export function displayPlayerName(name: string): string {
+  const normalized = normalizePlayerName(name);
+  return normalized.length > 0 ? normalized : ANONYMOUS_PLAYER_NAME;
+}
+
+export function parseStoredPlayerId(
+  raw: string | null | undefined,
+): { id: string; name: string } | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  const sep = raw.indexOf("\u0000");
+  if (sep < 0) {
+    if (isUuidV7Like(raw)) return { id: raw, name: DEFAULT_PLAYER_NAME };
+    return null;
+  }
+  const id = raw.slice(0, sep);
+  const name = raw.slice(sep + 1);
+  if (!isUuidV7Like(id)) return null;
+  return { id, name: normalizePlayerName(name) };
+}
+
+export function formatStoredPlayerId(id: string, name: string): string {
+  const normalized = normalizePlayerName(name);
+  // Anonymous/empty name: keep legacy UUID-only format (no NUL delimiter).
+  if (normalized.length === 0) return id;
+  return `${id}\u0000${normalized}`;
+}
+
 /** Get or create a persistent player ID (UUIDv7). */
 export function getOrCreatePlayerId(
   storage: StorageLike | null = browserStorage(),
   nowMs: number = Date.now(),
 ): string {
+  return getOrCreatePlayerIdentity(storage, nowMs).id;
+}
+
+/** Get or create a persistent player identity.
+ *  Stored as `${UUIDv7}\u0000${playerName}` (NUL-delimited). */
+export function getOrCreatePlayerIdentity(
+  storage: StorageLike | null = browserStorage(),
+  nowMs: number = Date.now(),
+): { id: string; name: string } {
   if (storage) {
     try {
-      const existing = storage.getItem(PLAYER_ID_STORAGE_KEY);
-      if (existing && isUuidV7Like(existing)) return existing;
+      const parsed = parseStoredPlayerId(storage.getItem(PLAYER_ID_STORAGE_KEY));
+      if (parsed) {
+        // Migrate legacy UUID-only value to combined format only when a name exists.
+        const raw = storage.getItem(PLAYER_ID_STORAGE_KEY);
+        const normalized = normalizePlayerName(parsed.name);
+        if (raw !== null && raw.indexOf("\u0000") < 0 && normalized.length > 0) {
+          try { storage.setItem(PLAYER_ID_STORAGE_KEY, formatStoredPlayerId(parsed.id, normalized)); } catch {}
+        }
+        return { id: parsed.id, name: normalized };
+      }
     } catch {
       // ignore read errors
     }
   }
-  const id = generateUuidV7(nowMs);
+  const identity = { id: generateUuidV7(nowMs), name: DEFAULT_PLAYER_NAME };
   if (storage) {
     try {
-      storage.setItem(PLAYER_ID_STORAGE_KEY, id);
+      storage.setItem(PLAYER_ID_STORAGE_KEY, formatStoredPlayerId(identity.id, identity.name));
     } catch {
       // ignore write errors
     }
   }
-  return id;
+  return identity;
 }
+
+export function setStoredPlayerName(
+  name: string,
+  storage: StorageLike | null = browserStorage(),
+  nowMs: number = Date.now(),
+): { id: string; name: string } {
+  const current = getOrCreatePlayerIdentity(storage, nowMs);
+  const next = { id: current.id, name: normalizePlayerName(name) };
+  if (storage) {
+    try {
+      storage.setItem(PLAYER_ID_STORAGE_KEY, formatStoredPlayerId(next.id, next.name));
+    } catch {
+      // ignore
+    }
+  }
+  return next;
+}
+
+export const HIGHSCORES_STORAGE_KEY = "ochimono:highscores";
+export const MAX_HIGHSCORES = 5;
+
+export interface HighScoreEntry {
+  name: string;
+  score: number;
+  at: number;
+}
+
+function isFiniteScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function normalizeHighScoreEntry(value: unknown): HighScoreEntry | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (!isFiniteScore(v.score)) return null;
+  const at = isFiniteScore(v.at) ? Math.trunc(v.at) : 0;
+  const name = typeof v.name === "string" ? normalizePlayerName(v.name) : DEFAULT_PLAYER_NAME;
+  return { name, score: Math.round(v.score * 10) / 10, at };
+}
+
+export function loadHighScores(
+  storage: StorageLike | null = browserStorage(),
+): HighScoreEntry[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(HIGHSCORES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(normalizeHighScoreEntry)
+      .filter((e): e is HighScoreEntry => e !== null)
+      .sort((a, b) => b.score - a.score || b.at - a.at)
+      .slice(0, MAX_HIGHSCORES);
+  } catch {
+    return [];
+  }
+}
+
+export function saveHighScores(
+  entries: HighScoreEntry[],
+  storage: StorageLike | null = browserStorage(),
+): void {
+  if (!storage) return;
+  const normalized = entries
+    .map(normalizeHighScoreEntry)
+    .filter((e): e is HighScoreEntry => e !== null)
+    .sort((a, b) => b.score - a.score || b.at - a.at)
+    .slice(0, MAX_HIGHSCORES);
+  try {
+    storage.setItem(HIGHSCORES_STORAGE_KEY, JSON.stringify(normalized));
+  } catch {
+    // ignore
+  }
+}
+
+export function addHighScore(
+  entry: HighScoreEntry,
+  storage: StorageLike | null = browserStorage(),
+): HighScoreEntry[] {
+  const scores = loadHighScores(storage);
+  scores.push({
+    name: normalizePlayerName(entry.name),
+    score: Math.round(entry.score * 10) / 10,
+    at: Math.trunc(entry.at),
+  });
+  const next = scores
+    .sort((a, b) => b.score - a.score || b.at - a.at)
+    .slice(0, MAX_HIGHSCORES);
+  saveHighScores(next, storage);
+  return next;
+}
+
 
 /** Mutable builder used during a play session. */
 export class PlayRecordBuilder {

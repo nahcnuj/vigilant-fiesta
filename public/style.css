@@ -307,6 +307,96 @@ button:disabled {
   text-align: left;
 }
 
+.player-name-label {
+  display: block;
+  margin-top: 0.65rem;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  text-align: left;
+}
+
+.player-name-input {
+  display: block;
+  width: min(100%, 12rem);
+  margin-top: 0.2rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.player-name-input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+#screen-title .player-name-label,
+#screen-title .player-name-input {
+  margin-left: auto;
+  margin-right: auto;
+  text-align: left;
+}
+
+#screen-title .player-name-label {
+  width: min(100%, 12rem);
+  margin-top: 0.75rem;
+}
+
+#screen-title #btn-start {
+  margin-top: 0.85rem;
+}
+
+.ranking {
+  margin: 0.25rem 0 0.5rem;
+  text-align: left;
+}
+
+.ranking-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+.highscore-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.highscore-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+
+.highscore-rank {
+  width: 1.4rem;
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.highscore-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 0.25rem;
+  word-break: break-word;
+}
+
+.highscore-score {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.highscore-empty {
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
 .ad-slot {
   margin: 1rem auto;
   width: min(100%, 18rem);

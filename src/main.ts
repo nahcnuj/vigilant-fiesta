@@ -19,9 +19,14 @@ import {
   sendXEvent,
 } from "./analytics.ts";
 import {
+  addHighScore,
+  displayPlayerName,
   encodePlayLog,
-  getOrCreatePlayerId,
+  getOrCreatePlayerIdentity,
+  loadHighScores,
   PlayRecordBuilder,
+  setStoredPlayerName,
+  type HighScoreEntry,
 } from "./play-record.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
@@ -48,6 +53,9 @@ const resultBoardImg = document.getElementById("result-board") as
   | HTMLImageElement
   | null;
 const resultOverlay = document.getElementById("result-overlay")!;
+const playerNameInput = document.getElementById("player-name") as HTMLInputElement | null;
+const playerNameTitleInput = document.getElementById("player-name-title") as HTMLInputElement | null;
+const highscoreListEl = document.getElementById("highscore-list");
 const nextPivotEl = document.getElementById("next-pivot")!;
 const nextSecondaryEl = document.getElementById("next-secondary")!;
 const btnStart = document.getElementById("btn-start")!;
@@ -65,7 +73,9 @@ let detachInput: (() => void) | null = null;
 let tickerFn: (() => void) | null = null;
 let dropAccMs = 0;
 let playRecord: PlayRecordBuilder | null = null;
-const playerId = getOrCreatePlayerId();
+const playerIdentity = getOrCreatePlayerIdentity();
+const playerId = playerIdentity.id;
+let playerName = playerIdentity.name;
 let playEnded = false;
 let fitRaf = 0;
 
@@ -381,6 +391,53 @@ function makeTicker(): () => void {
   };
 }
 
+function renderHighScores(entries: HighScoreEntry[]): void {
+  if (!highscoreListEl) return;
+  highscoreListEl.replaceChildren();
+  if (entries.length === 0) {
+    const li = document.createElement("li");
+    li.className = "highscore-empty";
+    li.textContent = "まだ記録がありません";
+    highscoreListEl.append(li);
+    return;
+  }
+  entries.forEach((entry, index) => {
+    const li = document.createElement("li");
+    li.className = "highscore-item";
+
+    const rank = document.createElement("span");
+    rank.className = "highscore-rank";
+    rank.textContent = `${index + 1}.`;
+
+    const name = document.createElement("span");
+    name.className = "highscore-name";
+    name.textContent = displayPlayerName(entry.name);
+
+    const score = document.createElement("span");
+    score.className = "highscore-score";
+    // Show decimal score (saved as number; may be one decimal place).
+    score.textContent = Number.isInteger(entry.score)
+      ? String(entry.score)
+      : String(entry.score);
+
+    li.append(rank, name, score);
+    highscoreListEl.append(li);
+  });
+}
+
+function syncPlayerNameInput(): void {
+  if (playerNameInput) playerNameInput.value = playerName;
+  if (playerNameTitleInput) playerNameTitleInput.value = playerName;
+}
+
+function commitPlayerName(source?: HTMLInputElement | null): void {
+  const input = source ?? playerNameInput ?? playerNameTitleInput;
+  const next = setStoredPlayerName(input?.value ?? playerName);
+  playerName = next.name;
+  syncPlayerNameInput();
+  renderHighScores(loadHighScores());
+}
+
 function endPlay(): void {
   if (playEnded) return;
   playEnded = true;
@@ -436,6 +493,15 @@ function endPlay(): void {
   fractionEl.className = "score-fraction";
   fractionEl.textContent = `(${scoreText})`;
   resultScoreEl.append(decimalEl, " ", fractionEl);
+
+  const ranking = addHighScore({
+    name: playerName,
+    score: finalScore,
+    at: Date.now(),
+  });
+  renderHighScores(ranking);
+  syncPlayerNameInput();
+
   const shareContainer = document.getElementById("share-buttons");
   if (shareContainer) {
     renderShareButtons(shareContainer, {
@@ -455,9 +521,23 @@ function endPlay(): void {
 }
 
 paintRuleExample();
-btnStart.addEventListener("click", () => void startPlay());
+syncPlayerNameInput();
+if (playerNameInput) {
+  playerNameInput.addEventListener("change", () => commitPlayerName(playerNameInput));
+  playerNameInput.addEventListener("blur", () => commitPlayerName(playerNameInput));
+}
+if (playerNameTitleInput) {
+  playerNameTitleInput.addEventListener("change", () => commitPlayerName(playerNameTitleInput));
+  playerNameTitleInput.addEventListener("blur", () => commitPlayerName(playerNameTitleInput));
+}
+renderHighScores(loadHighScores());
+btnStart.addEventListener("click", () => {
+  commitPlayerName(playerNameTitleInput ?? playerNameInput);
+  void startPlay();
+});
 btnRetry.addEventListener("click", () => {
   if (btnRetry.disabled) return;
+  commitPlayerName(playerNameInput ?? playerNameTitleInput);
   void startPlay();
 });
 
