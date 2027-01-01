@@ -3,8 +3,8 @@ name: Deploy Pages
 # Deploy only from main. `workflow_run` on CI is intentionally not used: CI also
 # runs on pull requests, and filtering those runs with a job `if` created a
 # skipped Deploy Pages job on every PR CI completion. GITHUB_TOKEN merges by
-# auto-merge do not emit `push` either, so post-merge-ci-cd.yml dispatches this
-# workflow explicitly with `workflow_dispatch` for each merged main HEAD.
+# auto-merge do not emit `push` either, so this workflow is dispatched
+# explicitly with `workflow_dispatch` once the merge has landed.
 on:
   push:
     branches: [main]
@@ -37,8 +37,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: "2.x"
-      # GITHUB_TOKEN merges do not trigger CI on main, so verify and build here
-      # (this workflow is dispatched by post-merge-ci-cd.yml or by schedule).
+      # GITHUB_TOKEN merges do not trigger CI on main, so verify and build here.
       - name: Type check
         run: deno task check
       - name: Test

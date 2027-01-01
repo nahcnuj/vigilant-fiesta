@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Reconcile post-merge CI/CD for the current main HEAD.
 #
-# PRs are merged with GITHUB_TOKEN, and GITHUB_TOKEN merges do not emit `push`
-# events. Therefore `on: push` in ci.yml / deploy-pages.yml never fires for
-# merges, and dispatch from the approval event is unreliable because the merge
-# can land long after approval. This script is invoked periodically (and via
-# workflow_dispatch) to start any workflow that has not yet run for main HEAD.
+# PRs are merged with GITHUB_TOKEN, and GITHUB_TOKEN merges do not create
+# `push`-triggered workflow runs. This script is invoked after an approved PR
+# merges (or manually) to start any workflow that has not yet run for main HEAD.
 set -euo pipefail
 
 GH_REPO="${GH_REPO:?GH_REPO must be set}"

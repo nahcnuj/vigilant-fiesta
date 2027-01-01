@@ -5,8 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # GITHUB_TOKEN merges (auto-merge) do not trigger `push` workflows, so
-  # post-merge-ci-cd.yml dispatches this workflow on main when a merge lands.
+  # GITHUB_TOKEN merges (auto-merge) do not trigger `push` workflows, so CI is
+  # dispatched explicitly on main when a merge lands.
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
       - name: Type check
         run: deno check src/ scripts/
       - name: Unit + integration tests with coverage
-        run: deno test --allow-read --allow-net --allow-run --allow-env --allow-write --coverage=cov src/ scripts/ tests/integration/
+        run: deno task test:coverage
       - name: Generate coverage report
         env:
           NO_COLOR: "1"

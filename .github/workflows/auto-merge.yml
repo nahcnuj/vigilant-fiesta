@@ -23,5 +23,5 @@ jobs:
 
   # GITHUB_TOKEN merges (including native auto-merge) do not emit `push`, so
   # `on: push` in ci.yml/deploy-pages.yml never fires for them. Post-merge
-  # CI/CD is started by post-merge-ci-cd.yml, which reconciles main HEAD
-  # against existing workflow runs instead of assuming when the merge lands.
+  # CI/CD waits for the merge and then reconciles main HEAD against existing
+  # workflow runs instead of assuming when the merge lands.

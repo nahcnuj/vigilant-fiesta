@@ -8,6 +8,7 @@
   },
   "tasks": {
     "test": "deno test --allow-read --allow-net --allow-run --allow-env --allow-write src/ scripts/ tests/integration/",
+    "test:coverage": "deno test --allow-read --allow-net --allow-run --allow-env --allow-write --coverage=cov src/ scripts/ tests/integration/",
     "test:unit": "deno test --allow-read --allow-net src/ scripts/",
     "test:integration": "deno test --allow-read --allow-net --allow-run --allow-env --allow-write tests/integration/",
     "test:e2e": "deno test -A --no-check tests/e2e/",
