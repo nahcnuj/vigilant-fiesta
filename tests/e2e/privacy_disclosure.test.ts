@@ -1,7 +1,8 @@
 // deno-lint-ignore-file
 
-// Behavioral E2E tests for issues #141, #143 and #146
-// ("Google アナリティクス利用の開示" / 開示改善 / 開示がプレイの邪魔にならないこと).
+// Behavioral E2E tests for issues #141, #143, #146 and #189
+// ("Google アナリティクス利用の開示" / 開示改善 / 開示がプレイの邪魔にならないこと /
+//  "同意・不同意の意思確認が取れたらその枠ごと非表示化").
 // These assert what the user actually sees and can do in the rendered page,
 // instead of matching strings in HTML/CSS source files.
 if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
@@ -153,14 +154,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   }
 
   async function expandDisclosure(page: any): Promise<void> {
-    if (await page.locator("#privacy-details").isHidden()) {
-      await page.locator("#privacy-toggle").click({ timeout: 10_000 });
+    if (!(await page.locator("#consent-popup").isVisible())) {
+      await openConsentSettings(page);
     }
-    await page.locator("#privacy-details").waitFor({
+    if (await page.locator("#consent-popup-details").isHidden()) {
+      await page.locator("#consent-popup-toggle").click({ timeout: 10_000 });
+    }
+    await page.locator("#consent-popup-details").waitFor({
       state: "visible",
       timeout: 10_000,
     });
-    const expanded = await page.locator("#privacy-toggle").getAttribute(
+    const expanded = await page.locator("#consent-popup-toggle").getAttribute(
       "aria-expanded",
     );
     if (expanded !== "true") {
@@ -169,14 +173,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   }
 
   async function collapseDisclosure(page: any): Promise<void> {
-    if (await page.locator("#privacy-details").isVisible()) {
-      await page.locator("#privacy-toggle").click({ timeout: 10_000 });
+    if (!(await page.locator("#consent-popup").isVisible())) {
+      await openConsentSettings(page);
     }
-    await page.locator("#privacy-details").waitFor({
+    if (await page.locator("#consent-popup-details").isVisible()) {
+      await page.locator("#consent-popup-toggle").click({ timeout: 10_000 });
+    }
+    await page.locator("#consent-popup-details").waitFor({
       state: "hidden",
       timeout: 10_000,
     });
-    const expanded = await page.locator("#privacy-toggle").getAttribute(
+    const expanded = await page.locator("#consent-popup-toggle").getAttribute(
       "aria-expanded",
     );
     if (expanded !== "false") {
@@ -187,8 +194,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   async function assertFooterVisible(
     page: any,
     screen: string,
-  ): Promise<string> {
-    await expandDisclosure(page);
+  ): Promise<void> {
     const footer = page.locator("#site-footer.privacy-note");
     await footer.waitFor({ state: "visible", timeout: 10_000 });
     const box = await footer.boundingBox();
@@ -197,7 +203,16 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     }
     const state = await page.evaluate(() => {
       const el = document.getElementById("site-footer");
+      const visible = (id: string) => {
+        const node = document.getElementById(id);
+        return node instanceof HTMLElement &&
+          node.checkVisibility({
+            checkOpacity: true,
+            checkVisibilityCSS: true,
+          });
+      };
       if (!(el instanceof HTMLElement)) return null;
+      const style = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       const top = document.elementFromPoint(
         rect.left + rect.width / 2,
@@ -209,19 +224,72 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           checkVisibilityCSS: true,
         }),
         obscured: top === null || !el.contains(top),
-        text: el.innerText,
-        linksVisible: Array.from(el.querySelectorAll("a")).every((a) =>
-          a instanceof HTMLElement &&
-          a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-        ),
+        frameBackground: style.backgroundColor,
+        frameBorder: style.borderTopStyle,
+        frameBlur: style.backdropFilter,
+        text: el.innerText.trim(),
+        settings: visible("consent-settings"),
+        status: visible("consent-status"),
+        toggle: visible("privacy-toggle"),
+        details: visible("privacy-details"),
+        visibleButtons: Array.from(el.querySelectorAll("button"))
+          .filter((b) =>
+            b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+          )
+          .map((b) => b.id),
+        visibleLinks: Array.from(el.querySelectorAll("a"))
+          .filter((a) =>
+            a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+          )
+          .length,
       };
     });
-    if (!state || !state.visible || state.obscured || !state.linksVisible) {
+    if (
+      !state || !state.visible || state.obscured || !state.settings ||
+      state.status || state.toggle || state.details ||
+      state.text !== "同意設定" ||
+      state.visibleButtons.join(",") !== "consent-settings" ||
+      state.visibleLinks !== 0 ||
+      state.frameBackground !== "rgba(0, 0, 0, 0)" ||
+      state.frameBorder !== "none" ||
+      state.frameBlur !== "none"
+    ) {
       throw new Error(
-        `expanded privacy disclosure must be visible and unobscured on ${screen}`,
+        `settled privacy footer must hide the consent frame and show only the settings button on ${screen}: ` +
+          JSON.stringify(state),
       );
     }
-    return state.text;
+  }
+
+  async function assertFooterNoticeFrame(
+    page: any,
+    screen: string,
+  ): Promise<void> {
+    const state = await page.evaluate(() => {
+      const el = document.getElementById("site-footer");
+      const status = document.getElementById("consent-status");
+      if (!(el instanceof HTMLElement) || !(status instanceof HTMLElement)) {
+        return null;
+      }
+      const style = getComputedStyle(el);
+      return {
+        background: style.backgroundColor,
+        border: style.borderTopStyle,
+        statusVisible: status.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+      };
+    });
+    if (
+      !state || !state.statusVisible ||
+      state.background === "rgba(0, 0, 0, 0)" || state.border === "none"
+    ) {
+      throw new Error(
+        `undecided privacy notice frame must remain visible on ${screen}: ` +
+          JSON.stringify(state),
+      );
+    }
   }
 
   async function assertCompactFooter(
@@ -229,7 +297,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     screen: string,
     maxHeight = MAX_COMPACT_HEIGHT,
   ): Promise<void> {
-    await collapseDisclosure(page);
     const state = await page.evaluate(() => {
       const el = document.getElementById("site-footer");
       if (!(el instanceof HTMLElement)) return null;
@@ -409,6 +476,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaInactive(page, gaRequests);
+        await assertFooterNoticeFrame(page, "before deciding");
         await dismissConsentPopup(page, "decline");
 
         const landmark = page.getByRole("contentinfo", {
@@ -421,7 +489,9 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         }
         await assertCompactFooter(page, "title screen");
 
-        const text = await assertFooterVisible(page, "title screen");
+        await assertFooterVisible(page, "title screen");
+        await expandDisclosure(page);
+        const text = await page.locator("#consent-popup-details").innerText();
         for (
           const phrase of [
             "Google アナリティクス",
@@ -436,7 +506,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           }
         }
 
-        const links = page.locator("#site-footer a");
+        const links = page.locator("#consent-popup-details a");
         const count = await links.count();
         if (count !== 2) {
           throw new Error(`expected 2 disclosure links, got ${count}`);
@@ -469,15 +539,14 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           }
           await popup.close();
         }
-
-        await openConsentSettings(page);
+        await collapseDisclosure(page);
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         await page.locator("#consent-popup").waitFor({
           state: "hidden",
           timeout: 10_000,
         });
         await assertGaActive(page, gaRequests);
-        await collapseDisclosure(page);
+        await assertFooterVisible(page, "title screen after consent");
         await assertCompactFooter(page, "title screen after consent");
 
         await page.reload({
@@ -509,10 +578,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await assertGaInactive(page, gaRequests);
 
         await dismissConsentPopup(page, "decline");
-        const status = await page.locator("#consent-status").innerText();
-        if (!status.includes("無効")) {
-          throw new Error(`declined state must be shown, got: ${status}`);
-        }
+        await assertFooterVisible(page, "title screen after declining");
         await assertGaInactive(page, gaRequests);
 
         await page.reload({
@@ -528,10 +594,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
 
         await openConsentSettings(page);
         await page.locator("#consent-decline").click({ timeout: 10_000 });
-        const revoked = await page.locator("#consent-status").innerText();
-        if (!revoked.includes("無効")) {
-          throw new Error(`revoking consent must disable analytics, got: ${revoked}`);
-        }
+        await assertFooterVisible(page, "title screen after revoking");
         const consentUpdates = await page.evaluate(
           () =>
             ((globalThis as any).dataLayer || []).filter(
@@ -582,7 +645,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await dismissConsentPopup(page, "decline");
         await assertCompactFooter(page, "title screen");
         await assertFooterVisible(page, "title screen");
-        await collapseDisclosure(page);
 
         await page.locator("#btn-start").click({ timeout: 15_000 });
         await page.waitForSelector("#screen-playing:not([hidden])", {
@@ -591,7 +653,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await completeGuideKeyboard(page);
         await assertCompactFooter(page, "playing screen");
         await assertFooterVisible(page, "playing screen");
-        await collapseDisclosure(page);
 
         const deadline = Date.now() + 60_000;
         while (
@@ -635,7 +696,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           MAX_COMPACT_HEIGHT_MOBILE,
         );
         await assertFooterVisible(page, "mobile title screen");
-        await collapseDisclosure(page);
 
         await page.locator("#btn-start").click({ timeout: 15_000 });
         await page.waitForSelector("#screen-playing:not([hidden])", {
@@ -694,7 +754,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           await dismissConsentPopup(page, "decline");
           await assertCompactFooter(page, `${vp.name} title screen`, maxHeight);
           await assertFooterVisible(page, `${vp.name} title screen`);
-          await collapseDisclosure(page);
 
           await page.locator("#btn-start").click({ timeout: 15_000 });
           await page.waitForSelector("#screen-playing:not([hidden])", {
@@ -702,7 +761,6 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           });
           await assertCompactFooter(page, `${vp.name} playing screen`, maxHeight);
           await assertFooterVisible(page, `${vp.name} playing screen`);
-          await collapseDisclosure(page);
           await context.close();
         }
       });

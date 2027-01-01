@@ -233,6 +233,7 @@ twq('config','ov0j6');
       const popupToggle = document.getElementById('consent-popup-toggle');
       const popupDetails = document.getElementById('consent-popup-details');
       const settings = document.getElementById('consent-settings');
+      const footer = document.getElementById('site-footer');
       let loaded = false;
       let gaScript = null;
 
@@ -266,16 +267,22 @@ twq('config','ov0j6');
           encodeURIComponent(GA_ID);
         document.head.appendChild(gaScript);
       }
+      function renderFooterState(consent) {
+        const decided = consent === 'granted' || consent === 'denied';
+        footer.classList.toggle('consent-decided', decided);
+        status.hidden = decided;
+        toggle.hidden = decided;
+        settings.hidden = !decided;
+        if (decided) closeDetails();
+      }
       function render() {
         const consent = readConsent();
         if (consent === 'granted') {
           loadGa();
-          status.textContent = 'アクセス解析・ランキング集計に同意しています';
           accept.hidden = true;
           decline.hidden = false;
           decline.textContent = '同意を取り消す';
         } else if (consent === 'denied') {
-          status.textContent = 'アクセス解析・ランキング集計のデータ送信は無効です';
           accept.hidden = false;
           accept.textContent = '同意する';
           decline.hidden = true;
@@ -287,6 +294,7 @@ twq('config','ov0j6');
           decline.hidden = false;
           decline.textContent = '同意しない';
         }
+        renderFooterState(consent);
       }
       function closePopupDetails() {
         popupToggle.setAttribute('aria-expanded', 'false');
@@ -323,7 +331,6 @@ twq('config','ov0j6');
         details.hidden = true;
       }
       settings.addEventListener('click', function () {
-        closeDetails();
         render();
         openPopup();
       });
