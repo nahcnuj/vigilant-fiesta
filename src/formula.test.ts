@@ -1,7 +1,7 @@
 ﻿import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Board } from "./board.ts";
 import { num, op } from "./piece.ts";
-import { findFormulas, totalFormulaScore, totalQuadraticScore, isPermanentlyUnclearable } from "./formula.ts";
+import { findFormulas, hasDivisionByZero, totalFormulaScore, totalQuadraticScore, isPermanentlyUnclearable } from "./formula.ts";
 import { Quadratic } from "./quadratic.ts";
 import { rational } from "./rational.ts";
 
@@ -191,3 +191,28 @@ Deno.test("縦横と斜めの合算は a+b*sqrt(2) で保持される", () => {
   assertEquals(total.b, rational(9));
 });
 
+
+Deno.test("斜めのゼロ除算も hasDivisionByZero で検出される", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 0, block: num(1) },
+    { x: 1, y: 1, block: op("/") },
+    { x: 2, y: 2, block: num(0) },
+  ]);
+  assertEquals(findFormulas(board).length, 0);
+  assertEquals(hasDivisionByZero(board), true);
+});
+
+Deno.test("斜め左下方向は右上端から読む（引き算の向き）", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 2, block: num(3) },
+    { x: 1, y: 1, block: op("-") },
+    { x: 2, y: 0, block: num(7) },
+  ]);
+  const m = findFormulas(board);
+  assertEquals(m.length, 1);
+  assertEquals(m[0].diagonal, true);
+  // Canonical down-left reading starts at top-right: 7 - 3 = 4
+  assertEquals(totalQuadraticScore(m), Quadratic.of(rational(0), rational(4)));
+});
