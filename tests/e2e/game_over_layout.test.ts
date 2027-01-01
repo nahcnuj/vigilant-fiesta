@@ -333,6 +333,15 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     if (rectsOverlap(state["site-footer"], state["ad-result"])) {
       throw new Error(`${label}: privacy footer overlaps the ranking ad`);
     }
+    // Leave a visible gap above the fixed footer so small differences in font
+    // metrics/wrapping cannot make the ad touch or slide behind it.
+    if (state["ad-result"].bottom > state["site-footer"].top - 12) {
+      throw new Error(
+        `${label}: ranking ad needs clearance above the privacy footer ` +
+          `(ad bottom=${state["ad-result"].bottom}, ` +
+          `footer top=${state["site-footer"].top})`,
+      );
+    }
     if (rectsOverlap(state["result-overlay"], state["game-container"])) {
       throw new Error(`${label}: result overlay covers the final game board`);
     }
@@ -433,7 +442,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     sanitizeResources: false,
     sanitizeOps: false,
     async fn() {
-      await withServer(4190, async (ORIGIN, browser) => {
+      await withServer(4192, async (ORIGIN, browser) => {
         const context = await browser.newContext({
           hasTouch: true,
           isMobile: true,

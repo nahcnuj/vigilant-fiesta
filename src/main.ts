@@ -120,9 +120,17 @@ function fitGameToViewport(): void {
   const vh = getViewportHeight();
   const bodyStyles = getComputedStyle(document.body);
   const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
-  const footerH = footer && !footer.hidden
-    ? footer.getBoundingClientRect().height
+  const footerRect = footer && !footer.hidden
+    ? footer.getBoundingClientRect()
+    : null;
+  const footerH = footerRect ? footerRect.height : 0;
+  // Fixed positioning follows window.innerHeight, which can briefly differ from
+  // visualViewport.height on mobile. Derive the footer top in vh coordinates so
+  // the clearance holds once the mobile viewport settles.
+  const footerInset = footerRect
+    ? Math.max(0, globalThis.innerHeight - footerRect.bottom)
     : 0;
+  const footerTop = footerRect ? vh - footerInset - footerH : vh;
   const footerReserve = footerH > 0 ? footerH + 16 : 8;
   const availW = getAppContentWidth();
 
@@ -155,7 +163,20 @@ function fitGameToViewport(): void {
   const resultShown = screens.playing.classList.contains("result-shown");
   const minScale = resultShown ? Math.min(1, widthCap) : 0.6;
   const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
-  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  let safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  // On game over, the ranking ad is the last content that must stay visible.
+  // Use its unscaled bottom to keep a clearance above the fixed privacy footer
+  // even when font metrics make the footer taller on very narrow phones.
+  const ad = resultShown ? document.getElementById("ad-result") : null;
+  const adBottom = ad ? ad.getBoundingClientRect().bottom : 0;
+  const visibleOffset = ad && adBottom > baseTop ? adBottom - baseTop : naturalH;
+  if (resultShown && footerH > 0 && visibleOffset > 0) {
+    const maxAdScale = (footerTop - 12 - baseTop) / visibleOffset;
+    if (maxAdScale < safeScale) {
+      safeScale = Math.max(0.8, maxAdScale);
+    }
+  }
 
   content.style.transformOrigin = "top center";
   // When children overflow #game-content's clamped box, scale around the
@@ -174,11 +195,8 @@ function fitGameToViewport(): void {
   // otherwise sit behind it; adding it unconditionally creates blank scrollable
   // space below short screens such as the mobile game-over layout.
   const contentOffsetInApp = rect.top - appRect.top;
-  const scaledContentBottom = baseTop + naturalH * safeScale;
-  const footerTop = footer && !footer.hidden
-    ? footer.getBoundingClientRect().top
-    : vh;
-  const extraFooterSpace = footerH > 0 && scaledContentBottom > footerTop
+  const scaledVisibleBottom = baseTop + visibleOffset * safeScale;
+  const extraFooterSpace = footerH > 0 && scaledVisibleBottom > footerTop
     ? footerReserve
     : 0;
   app.style.minHeight = `${
