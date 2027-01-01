@@ -1,7 +1,8 @@
 // deno-lint-ignore-file
 
-// Behavioral E2E tests for issue #187:
+// Behavioral E2E tests for issues #187 and #189:
 // 「同意・不同意の意思表示が終わったらポップアップを閉じる」
+// 「同意・不同意の意思確認が取れたらその枠ごと非表示化」
 if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   const { chromium } = await import("playwright");
 
@@ -191,6 +192,63 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     );
   }
 
+  async function assertFooterSettingsOnly(
+    page: any,
+    label: string,
+  ): Promise<void> {
+    const state = await page.evaluate(() => {
+      const footer = document.getElementById("site-footer");
+      const visible = (id: string) => {
+        const el = document.getElementById(id);
+        return el instanceof HTMLElement &&
+          el.checkVisibility({
+            checkOpacity: true,
+            checkVisibilityCSS: true,
+          });
+      };
+      if (!(footer instanceof HTMLElement)) return null;
+      const rect = footer.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return {
+        footerVisible: footer.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+        obscured: top === null || !footer.contains(top),
+        text: footer.innerText.trim(),
+        settings: visible("consent-settings"),
+        status: visible("consent-status"),
+        toggle: visible("privacy-toggle"),
+        details: visible("privacy-details"),
+        visibleButtons: Array.from(footer.querySelectorAll("button"))
+          .filter((b) =>
+            b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+          )
+          .map((b) => b.id),
+        visibleLinks: Array.from(footer.querySelectorAll("a"))
+          .filter((a) =>
+            a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+          )
+          .length,
+      };
+    });
+    if (
+      !state || !state.footerVisible || state.obscured || !state.settings ||
+      state.status || state.toggle || state.details ||
+      state.text !== "同意設定" ||
+      state.visibleButtons.join(",") !== "consent-settings" ||
+      state.visibleLinks !== 0
+    ) {
+      throw new Error(
+        `consent footer must show only the settings button on ${label}: ` +
+          JSON.stringify(state),
+      );
+    }
+  }
+
   Deno.test({
     name: "consent popup: accepting closes it, persists consent and never reappears",
     sanitizeResources: false,
@@ -215,10 +273,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         if (await readStoredConsent(page) !== "granted") {
           throw new Error("accepting must store granted consent in browser");
         }
-        const status = await page.locator("#consent-status").innerText();
-        if (!status.includes("同意しています")) {
-          throw new Error(`granted status must be shown, got: ${status}`);
-        }
+        await assertFooterSettingsOnly(page, "after accepting");
         const deadline = Date.now() + 10_000;
         while (Date.now() < deadline && !gaRequests.includes(GA_SCRIPT_URL)) {
           await sleep(50);
@@ -233,6 +288,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertPopupClosed(page, "after reload with granted consent");
+        await assertFooterSettingsOnly(
+          page,
+          "after reload with granted consent",
+        );
         if (await readStoredConsent(page) !== "granted") {
           throw new Error("stored consent must survive reload");
         }
@@ -244,6 +303,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await secondPage.waitForSelector("#site-title", { timeout: 10_000 });
         await assertPopupClosed(secondPage, "second page with granted consent");
+        await assertFooterSettingsOnly(
+          secondPage,
+          "second page with granted consent",
+        );
         await secondPage.close();
         await context.close();
       });
@@ -271,10 +334,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         if (await readStoredConsent(page) !== "denied") {
           throw new Error("declining must store denied consent in browser");
         }
-        const status = await page.locator("#consent-status").innerText();
-        if (!status.includes("無効")) {
-          throw new Error(`declined status must be shown, got: ${status}`);
-        }
+        await assertFooterSettingsOnly(page, "after declining");
         if (gaRequests.length !== 0) {
           throw new Error("GA must stay inactive after declining");
         }
@@ -285,6 +345,10 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertPopupClosed(page, "after reload with denied consent");
+        await assertFooterSettingsOnly(
+          page,
+          "after reload with denied consent",
+        );
         if (gaRequests.length !== 0) {
           throw new Error("GA must stay inactive after reload with denied consent");
         }
@@ -310,6 +374,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await assertPopupVisible(page, "first visit");
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         await assertPopupClosed(page, "after accepting");
+        await assertFooterSettingsOnly(page, "after accepting");
 
         await page.locator("#consent-settings").click({ timeout: 10_000 });
         await assertPopupVisible(page, "reopened from settings");
@@ -318,6 +383,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         }
         await page.locator("#consent-decline").click({ timeout: 10_000 });
         await assertPopupClosed(page, "after revoking");
+        await assertFooterSettingsOnly(page, "after revoking");
         if (await readStoredConsent(page) !== "denied") {
           throw new Error("revoking must store denied consent");
         }
@@ -335,6 +401,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await assertPopupVisible(page, "reopened after revoking");
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         await assertPopupClosed(page, "after re-granting");
+        await assertFooterSettingsOnly(page, "after re-granting");
         if (await readStoredConsent(page) !== "granted") {
           throw new Error("re-granting must store granted consent");
         }

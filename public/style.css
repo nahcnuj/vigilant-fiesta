@@ -1087,6 +1087,11 @@ button:disabled {
   margin: 0;
 }
 
+/* Once consent is decided, only the settings button remains visible. */
+#site-footer.privacy-note.consent-decided {
+  padding: 0.3rem 0.55rem;
+}
+
 .consent-controls {
   display: flex;
   flex-wrap: wrap;
