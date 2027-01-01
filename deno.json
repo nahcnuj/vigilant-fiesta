@@ -7,9 +7,9 @@
     "strict": true
   },
   "tasks": {
-    "test": "deno test --allow-read --allow-net src/ scripts/ tests/integration/",
+    "test": "deno test --allow-read --allow-net --allow-run --allow-env --allow-write src/ scripts/ tests/integration/",
     "test:unit": "deno test --allow-read --allow-net src/ scripts/",
-    "test:integration": "deno test --allow-read --allow-net tests/integration/",
+    "test:integration": "deno test --allow-read --allow-net --allow-run --allow-env --allow-write tests/integration/",
     "test:e2e": "deno test -A --no-check tests/e2e/",
     "ranking": "deno run --allow-env --allow-net --allow-write scripts/fetch-ranking.ts",
     "build": "deno bundle --platform browser --allow-import src/main.ts -o dist/main.js",

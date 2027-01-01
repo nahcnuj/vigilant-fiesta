@@ -1,0 +1,32 @@
+name: Post-merge CI & CD
+
+# GITHUB_TOKEN merges (owner-approved auto-merge) do not emit `push`, so
+# `on: push` in ci.yml and deploy-pages.yml never fires for merged PRs.
+# Polling from the approval event is also unreliable because GitHub may merge
+# long after approval. Reconcile on a short schedule instead: for every new
+# main HEAD, dispatch CI and Deploy Pages if they have not run for that commit.
+# Checking existing runs makes this idempotent for human/App merges as well.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: post-merge-ci-cd
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dispatch missing CI and Pages workflows for main HEAD
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/post-merge-ci-cd.sh
