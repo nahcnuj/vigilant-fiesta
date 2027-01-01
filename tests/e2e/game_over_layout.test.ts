@@ -181,6 +181,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           hidden: el.hidden,
         };
       }
+      const appEl = document.getElementById("app");
+      out.app = appEl ? appEl.getBoundingClientRect().toJSON() : null;
       const card = document.querySelector(".result-card");
       const wrap = document.querySelector(".ranking-top-wrap");
       const ins = document.querySelector("#ad-result ins");
@@ -293,6 +295,19 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         `${label}: result card must use the available width, got ` +
           `${state.card.width} in ${state.viewportWidth}`,
       );
+    }
+    // On narrow screens the result card spans the full width and must stay
+    // centered in the available width even when the fitter scales it down.
+    if (state.viewportWidth < 760) {
+      const appCenter = (state.app.left + state.app.right) / 2;
+      const overlayCenter = (state["result-overlay"].left +
+        state["result-overlay"].right) / 2;
+      if (Math.abs(overlayCenter - appCenter) > 2) {
+        throw new Error(
+          `${label}: result overlay must be centered in the available width ` +
+            `(overlay center=${overlayCenter}, app center=${appCenter})`,
+        );
+      }
     }
     if (!contains(state["ranking-ad-overlay"], state["ad-result"])) {
       throw new Error(`${label}: ranking ad is clipped by its overlay`);
