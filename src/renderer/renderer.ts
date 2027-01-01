@@ -266,28 +266,39 @@ export class Renderer {
     const board = this.lastBoard;
     const active = this.lastActive;
 
+    // Resizing clears the drawing buffer and `render()` only updates PIXI's
+    // display objects, so the stage must be flushed explicitly before reading
+    // pixels back (both after upscaling and after restoring the original size).
+    const drawStage = () => {
+      if (board) {
+        this.render(board, active);
+      }
+      this.app.renderer.render(this.app.stage);
+    };
+    const restore = () => {
+      if (!needsUpscale) return;
+      this.cellSize = prevCell;
+      this.app.renderer.resize(
+        this.cellSize * this.width,
+        this.cellSize * this.height,
+      );
+      this.drawGuides();
+      drawStage();
+    };
+
     if (needsUpscale) {
       this.cellSize = targetCell;
-      this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
+      this.app.renderer.resize(
+        this.cellSize * this.width,
+        this.cellSize * this.height,
+      );
       this.drawGuides();
-      if (board) {
-        // Render with sizes matching the upscale cell size.
-        this.render(board, active);
-      } else {
-        this.app.renderer.render(this.app.stage);
-      }
-    } else {
-      this.app.renderer.render(this.app.stage);
     }
+    drawStage();
 
     const src = this.app.view as HTMLCanvasElement;
     if (!src || src.width < 1) {
-      if (needsUpscale) {
-        this.cellSize = prevCell;
-        this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
-        this.drawGuides();
-        if (board) this.render(board, active);
-      }
+      restore();
       return null;
     }
 
@@ -299,12 +310,7 @@ export class Renderer {
     tmp.height = h;
     const ctx = tmp.getContext("2d");
     if (!ctx) {
-      if (needsUpscale) {
-        this.cellSize = prevCell;
-        this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
-        this.drawGuides();
-        if (board) this.render(board, active);
-      }
+      restore();
       return null;
     }
     ctx.imageSmoothingEnabled = false;
@@ -317,14 +323,7 @@ export class Renderer {
       dataUrl = null;
     }
 
-    if (needsUpscale) {
-      this.cellSize = prevCell;
-      this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
-      this.drawGuides();
-      if (board) this.render(board, active);
-      else this.app.renderer.render(this.app.stage);
-    }
-
+    restore();
     return dataUrl;
   }
 
