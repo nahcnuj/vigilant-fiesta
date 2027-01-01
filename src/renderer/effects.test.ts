@@ -3,6 +3,7 @@ import {
   assertEquals,
 } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Rational } from "../rational.ts";
+import { Quadratic } from "../quadratic.ts";
 import { num, op } from "../piece.ts";
 import {
   advanceEffects,
@@ -43,16 +44,16 @@ const cells = [
   { x: 2, y: 9, block: num(3) },
 ];
 
-Deno.test("formatScoreDelta shows exact signed rational score", () => {
-  assertEquals(formatScoreDelta(Rational.of(42)), "+42");
-  assertEquals(formatScoreDelta(Rational.of(1, 3)), "+1/3");
-  assertEquals(formatScoreDelta(Rational.of(-4)), "−4");
-  assertEquals(formatScoreDelta(Rational.of(-1, 3)), "−1/3");
-  assertEquals(formatScoreDelta(Rational.zero()), "0");
+Deno.test("formatScoreDelta shows exact signed score", () => {
+  assertEquals(formatScoreDelta(Quadratic.fromRational(Rational.of(42))), "+42");
+  assertEquals(formatScoreDelta(Quadratic.fromRational(Rational.of(1, 3))), "+1/3");
+  assertEquals(formatScoreDelta(Quadratic.fromRational(Rational.of(-4))), "−4");
+  assertEquals(formatScoreDelta(Quadratic.fromRational(Rational.of(-1, 3))), "−1/3");
+  assertEquals(formatScoreDelta(Quadratic.zero()), "0");
 });
 
 Deno.test("spawnClearEffects creates ghosts, particles, ring and score popup", () => {
-  const state = spawnClearEffects(createEffects(), cells, Rational.of(4), 40, {
+  const state = spawnClearEffects(createEffects(), cells, Quadratic.fromRational(Rational.of(4)), 40, {
     boardWidth: 320,
     rng: seqRng(),
   });
@@ -79,7 +80,7 @@ Deno.test("spawnClearEffects colors negative popups and rings differently", () =
   const state = spawnClearEffects(
     createEffects(),
     cells,
-    Rational.of(-1, 3),
+    Quadratic.fromRational(Rational.of(-1, 3)),
     40,
     { rng: seqRng() },
   );
@@ -89,10 +90,10 @@ Deno.test("spawnClearEffects colors negative popups and rings differently", () =
 });
 
 Deno.test("spawnClearEffects is deterministic for a given rng", () => {
-  const a = spawnClearEffects(createEffects(), cells, Rational.of(7), 40, {
+  const a = spawnClearEffects(createEffects(), cells, Quadratic.fromRational(Rational.of(7)), 40, {
     rng: seqRng(),
   });
-  const b = spawnClearEffects(createEffects(), cells, Rational.of(7), 40, {
+  const b = spawnClearEffects(createEffects(), cells, Quadratic.fromRational(Rational.of(7)), 40, {
     rng: seqRng(),
   });
   assertEquals(a, b);
@@ -104,7 +105,7 @@ Deno.test("spawnClearEffects caps particles to keep long sessions cheap", () => 
     state = spawnClearEffects(
       state,
       cells,
-      Rational.of(i + 1),
+      Quadratic.fromRational(Rational.of(i + 1)),
       40,
       { rng: seqRng() },
     );
@@ -117,7 +118,7 @@ Deno.test("spawnClearEffects suppresses particles and shortens timing for reduce
   const state = spawnClearEffects(
     createEffects(),
     cells,
-    Rational.of(9),
+    Quadratic.fromRational(Rational.of(9)),
     40,
     { rng: seqRng(), reducedMotion: true },
   );
@@ -131,7 +132,7 @@ Deno.test("advanceEffects ages and expires effects while clamping huge frame gap
   const spawned = spawnClearEffects(
     createEffects(),
     cells,
-    Rational.of(4),
+    Quadratic.fromRational(Rational.of(4)),
     40,
     { rng: seqRng() },
   );
@@ -173,4 +174,13 @@ Deno.test("phase/alpha/scale helpers stay within 0..1 progress bounds", () => {
   assertEquals(ringPhase({ age: 50, duration: 100 } as never), 0.5);
   assertEquals(ringAlpha(1), 0);
   assert(ringRadius(1, 40) > ringRadius(0, 40));
+});
+
+Deno.test("formatScoreDelta formats Q(sqrt(2)) compound and negative deltas unambiguously", () => {
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(4))), "+4√2");
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(-1))), "−√2");
+  assertEquals(formatScoreDelta(Quadratic.sqrt2Times(Rational.of(1, 3))), "+(1/3)√2");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(3), Rational.of(4))), "+(3+4√2)");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(1), Rational.of(-1))), "−(√2-1)");
+  assertEquals(formatScoreDelta(Quadratic.of(Rational.of(3), Rational.of(-4))), "−(4√2-3)");
 });

@@ -4,7 +4,8 @@
  * a shockwave ring expands, and an exact signed score delta floats upward.
  */
 import type { Block } from "../piece.ts";
-import type { Rational } from "../rational.ts";
+import { Quadratic } from "../quadratic.ts";
+import { Rational } from "../rational.ts";
 import { hslToRgbInt } from "./fill.ts";
 import { blockHue, blockLabel } from "./layout.ts";
 
@@ -77,11 +78,31 @@ export type SpawnOptions = {
   rng?: () => number;
 };
 
-/** Exact signed score delta for the popup (e.g. "+42", "−1/3", "0"). */
-export function formatScoreDelta(delta: Rational): string {
+/**
+ * Exact signed score delta for the popup (e.g. "+42", "−1/3", "+4√2", "+(3+4√2)", "−(√2-1)").
+ */
+export function formatScoreDelta(delta: Quadratic): string {
   if (delta.isZero()) return "0";
-  const s = delta.toFractionString();
-  return delta.isNegative() ? `−${s.slice(1)}` : `+${s}`;
+  if (!delta.isFinite()) return delta.toFractionString();
+  const negative = delta.isNegative();
+  const q = negative ? delta.neg() : delta; // q > 0
+  let body: string;
+  if (q.b.isZero()) {
+    body = q.a.toFractionString();
+  } else if (q.a.isZero()) {
+    body = Quadratic.sqrt2Times(q.b).toFractionString();
+  } else if (!q.a.isNegative()) {
+    const absB = q.b.isNegative() ? Rational.zero().sub(q.b) : q.b;
+    const sep = q.b.isNegative() ? "-" : "+";
+    body = `${q.a.toFractionString()}${sep}${Quadratic.sqrt2Times(absB).toFractionString()}`;
+  } else {
+    // q.a < 0 and q > 0 imply q.b > 0: the magnitude is b*sqrt(2) - |a|.
+    const absA = Rational.zero().sub(q.a);
+    body = `${Quadratic.sqrt2Times(q.b).toFractionString()}-${absA.toFractionString()}`;
+  }
+  const sign = negative ? "−" : "+";
+  const compound = body.includes("+") || body.includes("-");
+  return compound ? `${sign}(${body})` : `${sign}${body}`;
 }
 
 export function createEffects(): EffectsState {
@@ -154,7 +175,7 @@ export function popupRise(t: number): number {
 export function spawnClearEffects(
   state: EffectsState,
   cells: ClearedCell[],
-  delta: Rational,
+  delta: Quadratic,
   cellSize: number,
   options: SpawnOptions = {},
 ): EffectsState {

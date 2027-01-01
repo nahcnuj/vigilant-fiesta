@@ -103,12 +103,8 @@ export interface PlayLogSummary {
 
 function toNum(n: number): number {
   if (!Number.isFinite(n)) return 0;
-  // Scores can include one decimal place from division (trunc to 0.1).
-  return Math.round(n * 10) / 10;
-}
-
-function isTenthPrecision(n: number): boolean {
-  return Math.abs(Math.round(n * 10) - n * 10) < 1e-9;
+  // Keep a stable decimal precision (supports fractions and sqrt(2) bonuses).
+  return Math.round(n * 1e6) / 1e6;
 }
 
 /** Canonical string used for checksum. Keep stable within a format version. */
@@ -179,8 +175,8 @@ export function decodePlayLog(log: string): PlayLogSummary | null {
     version: Math.trunc(v),
     level: Math.trunc(level),
     clearCount: Math.trunc(clearCount),
-    clearSum: Math.round(clearSum * 10) / 10,
-    maxClear: Math.round(maxClear * 10) / 10,
+    clearSum: Math.round(clearSum * 1e6) / 1e6,
+    maxClear: Math.round(maxClear * 1e6) / 1e6,
     ticks: Math.trunc(ticks),
     startedAtMs: Math.trunc(startedAtMs),
     checksum,
@@ -270,8 +266,9 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     return { valid: false, reasons, expectedChecksum };
   }
 
-  if (!isTenthPrecision(score) || !isTenthPrecision(clearSum) || !isTenthPrecision(maxClear)) {
-    reasons.push("not_tenth_precision");
+  // Diagonal clears produce sqrt(2)-scaled scores; allow decimal values.
+  if (!Number.isFinite(score) || !Number.isFinite(clearSum) || !Number.isFinite(maxClear)) {
+    reasons.push("score_not_finite");
   }
   if (!Number.isInteger(level) || !Number.isInteger(clearCount) || !Number.isInteger(ticks)) {
     reasons.push("not_integer");
@@ -344,7 +341,7 @@ export function validatePlayLog(
   const base = validatePlayRecord(candidate);
   const reasons = [...base.reasons];
 
-  const reportedScore = Math.round(reported.score * 10) / 10;
+  const reportedScore = Math.round(reported.score * 1e6) / 1e6;
   if (Math.abs(decoded.clearSum - reportedScore) > 1e-9) {
     if (!reasons.includes("score_sum_mismatch")) reasons.push("score_sum_mismatch");
   }
@@ -565,7 +562,26 @@ function normalizeHighScoreEntry(value: unknown): HighScoreEntry | null {
   const at = isFiniteScore(v.at) ? Math.trunc(v.at) : 0;
   const name = typeof v.name === "string" ? normalizePlayerName(v.name) : DEFAULT_PLAYER_NAME;
   const id = typeof v.id === "string" && isUuidV7Like(v.id) ? v.id : undefined;
-  return { name, score: Math.round(v.score * 10) / 10, at, ...(id ? { id } : {}) };
+  return { name, score: toNum(v.score), at, ...(id ? { id } : {}) };
+}
+
+/**
+ * Display string for a stored high score. √2-containing scores are irrational,
+ * so they are shown as a 2-decimal approximation rather than a tenths fraction.
+ */
+export function formatHighScoreScore(score: number): string {
+  if (!Number.isFinite(score)) return "0";
+  if (Number.isInteger(score)) return String(score);
+  const tenths = Math.round(score * 10);
+  if (Math.abs(tenths - score * 10) < 1e-9) {
+    const g = (a: number, b: number): number => b === 0 ? a : g(b, a % b);
+    const gg = g(Math.abs(tenths), 10);
+    const num = tenths / gg;
+    const den = 10 / gg;
+    if (den === 1) return String(num);
+    return `${num}/${den}`;
+  }
+  return score.toFixed(2);
 }
 
 export function loadHighScores(
@@ -611,7 +627,7 @@ export function addHighScore(
   const scores = loadHighScores(storage);
   scores.push({
     name: normalizePlayerName(entry.name),
-    score: Math.round(entry.score * 10) / 10,
+    score: toNum(entry.score),
     at: Math.trunc(entry.at),
     ...(entry.id && isUuidV7Like(entry.id) ? { id: entry.id } : {}),
   });
@@ -653,7 +669,9 @@ export class PlayRecordBuilder {
     const result = validatePlayRecord({
       version: PLAY_RECORD_VERSION,
       playerId: input.playerId,
-      score: input.score,
+      // Round score to the same precision as clearSum/maxClear so exact
+      // Q(sqrt(2)) values satisfy the unchanged 1e-9 consistency check.
+      score: toNum(input.score),
       level: input.level,
       clearCount: this.#clearCount,
       clearSum: this.#clearSum,

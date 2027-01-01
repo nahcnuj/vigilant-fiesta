@@ -6,6 +6,7 @@ import { Game, type GameEvent } from "./game.ts";
 import { FallingPair, num, op } from "./piece.ts";
 import { designForScore } from "./level-design.ts";
 import { rational } from "./rational.ts";
+import { Quadratic } from "./quadratic.ts";
 
 function pair(
   a: ReturnType<typeof num> | ReturnType<typeof op>,
@@ -84,8 +85,12 @@ Deno.test("分数スコアの合算は浮動小数点誤差なく厳密に行わ
     ]);
   }
   game.hardDrop();
+  // horizontal: 1/3 + 1/3 + 1/3 = 1
+  // diagonal: 1/3 (down-right) + 3/1 (down-left) = 10/3, as sqrt(2) bonus
+  assertEquals(game.scoreQuadratic.a, rational(1));
+  assertEquals(game.scoreQuadratic.b, rational(10, 3));
   assertEquals(game.scoreRational, rational(1));
-  assertEquals(game.score, 1);
+  assertEquals(game.score, 1 + (10 / 3) * Math.SQRT2);
 });
 
 Deno.test("負のスコアも有理数として保持される", () => {
@@ -195,8 +200,11 @@ Deno.test("スコア 250 ごとにレベルが上がる", () => {
     ]);
   }
   game.hardDrop();
-  assertEquals(game.score, 250);
+  assertEquals(game.score >= 250, true);
   assertEquals(game.level, 4);
+  // has rational base 250 plus diagonal sqrt2 bonuses
+  assertEquals(game.scoreQuadratic.a, rational(250));
+  assertEquals(game.scoreQuadratic.b.toNumber() > 0, true);
 });
 
 Deno.test("設計が負けを強制するとゲームオーバーになる", () => {
@@ -522,4 +530,31 @@ Deno.test("ルール改定はゲーム開始時の now で固定されプレイ�
   assertEquals(before.score, 3);
   // level is based on score (3 -> level 1 threshold is 0 but level 2 starts at 10)
   assertEquals(before.level, 1);
+});
+
+Deno.test("斜めの数式が消え、スコアはQ(sqrt(2))で保持される", () => {
+  const events: GameEvent[] = [];
+  const game = new Game(8, 10, {
+    current: pair(num(9), num(9)),
+    next: pair(num(9), num(9)),
+    onEvent: (ev) => events.push(ev),
+  });
+  // Staircase after gravity: column heights 3,2,1 keep (0,7),(1,8),(2,9) diagonal.
+  game.seedBlocks([
+    { x: 0, y: 7, block: num(1) },
+    { x: 0, y: 8, block: num(9) },
+    { x: 0, y: 9, block: num(9) },
+    { x: 1, y: 8, block: op("+") },
+    { x: 1, y: 9, block: num(9) },
+    { x: 2, y: 9, block: num(3) },
+  ]);
+  game.hardDrop();
+  const clear = events.find((e) => e.type === "cleared");
+  assert(clear && clear.type === "cleared");
+  assertEquals(clear.scoreQuadratic, Quadratic.of(rational(0), rational(4)));
+  assertEquals(clear.scoreDelta, 4 * Math.SQRT2);
+  assertEquals(game.scoreQuadratic, Quadratic.of(rational(0), rational(4)));
+  assertEquals(game.scoreRational, rational(0));
+  assertEquals(game.score, 4 * Math.SQRT2);
+  assertEquals(game.getCell(1, 8), null);
 });

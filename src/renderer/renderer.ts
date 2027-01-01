@@ -1,6 +1,6 @@
 import * as PIXI from "https://cdn.jsdelivr.net/npm/pixi.js-legacy@7.4.0/dist/pixi-legacy.mjs";
 import type { Block } from "../piece.ts";
-import type { Rational } from "../rational.ts";
+import type { Quadratic } from "../quadratic.ts";
 import { spawnColumn } from "../spawn.ts";
 import { canvasCellSize, paintList } from "./layout.ts";
 import {
@@ -156,13 +156,13 @@ export class Renderer {
   /** Spawn disappearance / particle / score popup effects for a formula clear. */
   triggerClearEffect(
     cells: ClearedCell[],
-    scoreRational: Rational,
+    scoreDelta: Quadratic,
     reducedMotion = false,
   ): void {
     this.effects = spawnClearEffects(
       this.effects,
       cells,
-      scoreRational,
+      scoreDelta,
       this.cellSize,
       { boardWidth: this.width * this.cellSize, reducedMotion },
     );

@@ -5,10 +5,11 @@ import {
   findFormulas,
   hasDivisionByZero,
   isPermanentlyUnclearable,
-  totalRationalScore,
+  totalQuadraticScore,
 } from "./formula.ts";
 import { spawnColumn } from "./spawn.ts";
 import { Rational } from "./rational.ts";
+import { Quadratic } from "./quadratic.ts";
 
 export interface Position {
   x: number;
@@ -23,7 +24,9 @@ export type GameEvent =
     type: "cleared";
     /** Numeric approximation (legacy consumers, play log). */
     scoreDelta: number;
-    /** Exact rational delta for the score popup. */
+    /** Exact score delta in Q(sqrt(2)) for score popup/HUD. */
+    scoreQuadratic: Quadratic;
+    /** Exact rational delta (non-diagonal total) for backward-compatible consumers. */
     scoreRational: Rational;
     /** Blocks that vanished, captured before gravity (for clear effects). */
     cells: { x: number; y: number; block: Block }[];
@@ -50,7 +53,7 @@ export class Game {
   #current: FallingPair;
   #next: FallingPair;
   #position: Position;
-  #score: Rational = Rational.zero();
+  #score: Quadratic = Quadratic.zero();
   #design: LevelDesign;
   #level = 0;
   #gameOver = false;
@@ -96,14 +99,19 @@ export class Game {
     return { ...this.#position };
   }
 
-  /** Numeric score (approximate for fractions); exact value is {@link scoreRational}. */
+  /** Numeric score (approximate; diagonal bonuses include sqrt(2)). */
   get score(): number {
     return this.#score.toNumber();
   }
 
-  /** Exact rational score without floating-point rounding. */
-  get scoreRational(): Rational {
+  /** Exact score in Q(sqrt(2)). */
+  get scoreQuadratic(): Quadratic {
     return this.#score;
+  }
+
+  /** Backward-compatible rational component (a in a + b*sqrt(2)). */
+  get scoreRational(): Rational {
+    return this.#score.a;
   }
 
   get level(): number {
@@ -239,7 +247,7 @@ export class Game {
         return;
       }
       if (matches.length === 0) break;
-      const delta = totalRationalScore(matches);
+      const delta = totalQuadraticScore(matches);
       this.#score = this.#score.add(delta);
       const cleared = new Map<string, { x: number; y: number; block: Block }>();
       for (const m of matches) {
@@ -253,7 +261,8 @@ export class Game {
       this.#onEvent?.({
         type: "cleared",
         scoreDelta: delta.toNumber(),
-        scoreRational: delta,
+        scoreQuadratic: delta,
+        scoreRational: delta.a,
         cells: clearedCells,
       });
       this.refreshDesign();
