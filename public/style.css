@@ -311,6 +311,22 @@ button:disabled {
   color: rgba(255, 255, 255, 0.45);
 }
 
+#screen-title .player-name-label,
+#screen-title .player-name-input {
+  margin-left: auto;
+  margin-right: auto;
+  text-align: left;
+}
+
+#screen-title .player-name-label {
+  width: min(100%, 12rem);
+  margin-top: 0.75rem;
+}
+
+#screen-title #btn-start {
+  margin-top: 0.85rem;
+}
+
 .ranking {
   margin: 0.25rem 0 0.5rem;
   text-align: left;

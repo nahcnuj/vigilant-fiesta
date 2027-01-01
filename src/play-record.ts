@@ -430,7 +430,8 @@ export function generateUuidV7(nowMs: number = Date.now()): string {
 }
 
 export const PLAYER_ID_STORAGE_KEY = "ochimono:player-id";
-export const DEFAULT_PLAYER_NAME = "Player";
+export const DEFAULT_PLAYER_NAME = "";
+export const ANONYMOUS_PLAYER_NAME = "匿名";
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -454,7 +455,13 @@ export function normalizePlayerName(name: string): string {
     cleaned += ch;
   }
   const trimmed = cleaned.trim();
+  // Empty name means anonymous (default). Keep it as empty string.
   return trimmed.length > 0 ? trimmed.slice(0, 24) : DEFAULT_PLAYER_NAME;
+}
+
+export function displayPlayerName(name: string): string {
+  const normalized = normalizePlayerName(name);
+  return normalized.length > 0 ? normalized : ANONYMOUS_PLAYER_NAME;
 }
 
 export function parseStoredPlayerId(
@@ -473,7 +480,10 @@ export function parseStoredPlayerId(
 }
 
 export function formatStoredPlayerId(id: string, name: string): string {
-  return `${id}\u0000${normalizePlayerName(name)}`;
+  const normalized = normalizePlayerName(name);
+  // Anonymous/empty name: keep legacy UUID-only format (no NUL delimiter).
+  if (normalized.length === 0) return id;
+  return `${id}\u0000${normalized}`;
 }
 
 /** Get or create a persistent player ID (UUIDv7). */
@@ -494,12 +504,13 @@ export function getOrCreatePlayerIdentity(
     try {
       const parsed = parseStoredPlayerId(storage.getItem(PLAYER_ID_STORAGE_KEY));
       if (parsed) {
-        // Migrate legacy UUID-only value to combined format.
+        // Migrate legacy UUID-only value to combined format only when a name exists.
         const raw = storage.getItem(PLAYER_ID_STORAGE_KEY);
-        if (raw !== null && raw.indexOf("\u0000") < 0) {
-          try { storage.setItem(PLAYER_ID_STORAGE_KEY, formatStoredPlayerId(parsed.id, parsed.name)); } catch {}
+        const normalized = normalizePlayerName(parsed.name);
+        if (raw !== null && raw.indexOf("\u0000") < 0 && normalized.length > 0) {
+          try { storage.setItem(PLAYER_ID_STORAGE_KEY, formatStoredPlayerId(parsed.id, normalized)); } catch {}
         }
-        return parsed;
+        return { id: parsed.id, name: normalized };
       }
     } catch {
       // ignore read errors

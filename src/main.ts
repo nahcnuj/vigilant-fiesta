@@ -20,6 +20,7 @@ import {
 } from "./analytics.ts";
 import {
   addHighScore,
+  displayPlayerName,
   encodePlayLog,
   getOrCreatePlayerIdentity,
   loadHighScores,
@@ -53,6 +54,7 @@ const resultBoardImg = document.getElementById("result-board") as
   | null;
 const resultOverlay = document.getElementById("result-overlay")!;
 const playerNameInput = document.getElementById("player-name") as HTMLInputElement | null;
+const playerNameTitleInput = document.getElementById("player-name-title") as HTMLInputElement | null;
 const highscoreListEl = document.getElementById("highscore-list");
 const nextPivotEl = document.getElementById("next-pivot")!;
 const nextSecondaryEl = document.getElementById("next-secondary")!;
@@ -400,7 +402,7 @@ function renderHighScores(entries: HighScoreEntry[]): void {
 
     const name = document.createElement("span");
     name.className = "highscore-name";
-    name.textContent = entry.name;
+    name.textContent = displayPlayerName(entry.name);
 
     const score = document.createElement("span");
     score.className = "highscore-score";
@@ -415,15 +417,15 @@ function renderHighScores(entries: HighScoreEntry[]): void {
 }
 
 function syncPlayerNameInput(): void {
-  if (!playerNameInput) return;
-  playerNameInput.value = playerName;
+  if (playerNameInput) playerNameInput.value = playerName;
+  if (playerNameTitleInput) playerNameTitleInput.value = playerName;
 }
 
-function commitPlayerName(): void {
-  if (!playerNameInput) return;
-  const next = setStoredPlayerName(playerNameInput.value);
+function commitPlayerName(source?: HTMLInputElement | null): void {
+  const input = source ?? playerNameInput ?? playerNameTitleInput;
+  const next = setStoredPlayerName(input?.value ?? playerName);
   playerName = next.name;
-  playerNameInput.value = playerName;
+  syncPlayerNameInput();
   renderHighScores(loadHighScores());
 }
 
@@ -510,19 +512,23 @@ function endPlay(): void {
 }
 
 paintRuleExample();
+syncPlayerNameInput();
 if (playerNameInput) {
-  syncPlayerNameInput();
-  playerNameInput.addEventListener("change", commitPlayerName);
-  playerNameInput.addEventListener("blur", commitPlayerName);
+  playerNameInput.addEventListener("change", () => commitPlayerName(playerNameInput));
+  playerNameInput.addEventListener("blur", () => commitPlayerName(playerNameInput));
+}
+if (playerNameTitleInput) {
+  playerNameTitleInput.addEventListener("change", () => commitPlayerName(playerNameTitleInput));
+  playerNameTitleInput.addEventListener("blur", () => commitPlayerName(playerNameTitleInput));
 }
 renderHighScores(loadHighScores());
 btnStart.addEventListener("click", () => {
-  commitPlayerName();
+  commitPlayerName(playerNameTitleInput ?? playerNameInput);
   void startPlay();
 });
 btnRetry.addEventListener("click", () => {
   if (btnRetry.disabled) return;
-  commitPlayerName();
+  commitPlayerName(playerNameInput ?? playerNameTitleInput);
   void startPlay();
 });
 

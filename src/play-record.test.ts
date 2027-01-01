@@ -12,6 +12,7 @@ import {
   checksumPlayRecord,
   decodePlayLog,
   encodePlayLog,
+  displayPlayerName,
   expectedLevelForScore,
   formatStoredPlayerId,
   generateUuidV7,
@@ -90,8 +91,8 @@ Deno.test("getOrCreatePlayerId reuses stored id", () => {
   };
   const id = getOrCreatePlayerId(storage, 0);
   assertEquals(id, SAMPLE_PLAYER_ID);
-  // Legacy UUID-only values are migrated to NUL-delimited identity format.
-  assertEquals(store.get("ochimono:player-id"), `${SAMPLE_PLAYER_ID}\u0000Player`);
+  // Legacy UUID-only value remains UUID-only when name is anonymous/empty.
+  assertEquals(store.get("ochimono:player-id"), SAMPLE_PLAYER_ID);
 });
 
 Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
@@ -102,18 +103,19 @@ Deno.test("getOrCreatePlayerId creates and stores id when missing", () => {
   };
   const id = getOrCreatePlayerId(storage, Date.UTC(2026, 0, 1));
   assertMatch(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assertEquals(store.get("ochimono:player-id"), `${id}\u0000Player`);
+  // Anonymous (default empty name) is stored as legacy UUID-only format.
+  assertEquals(store.get("ochimono:player-id"), id);
 });
 
-Deno.test("getOrCreatePlayerIdentity stores id and name as NUL-delimited value", () => {
+Deno.test("getOrCreatePlayerIdentity defaults to anonymous (empty) name and legacy UUID-only storage", () => {
   const store = new Map<string, string>();
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
   const identity = getOrCreatePlayerIdentity(storage, Date.UTC(2026, 0, 1));
-  assertEquals(identity.name, "Player");
-  assertEquals(store.get("ochimono:player-id"), `${identity.id}\u0000Player`);
+  assertEquals(identity.name, "");
+  assertEquals(store.get("ochimono:player-id"), identity.id);
   const loaded = getOrCreatePlayerIdentity(storage, 0);
   assertEquals(loaded, identity);
 });
@@ -131,9 +133,16 @@ Deno.test("setStoredPlayerName keeps UUID and updates name", () => {
 
 Deno.test("parseStoredPlayerId accepts NUL-delimited and legacy UUID values", () => {
   assertEquals(parseStoredPlayerId(`${SAMPLE_PLAYER_ID}\u0000Alice`), { id: SAMPLE_PLAYER_ID, name: "Alice" });
-  assertEquals(parseStoredPlayerId(SAMPLE_PLAYER_ID), { id: SAMPLE_PLAYER_ID, name: "Player" });
+  assertEquals(parseStoredPlayerId(SAMPLE_PLAYER_ID), { id: SAMPLE_PLAYER_ID, name: "" });
   assertEquals(parseStoredPlayerId("bad\u0000Alice"), null);
   assertEquals(formatStoredPlayerId(SAMPLE_PLAYER_ID, "Alice"), `${SAMPLE_PLAYER_ID}\u0000Alice`);
+});
+
+Deno.test("anonymous/empty name uses legacy UUID-only format (no NUL)", () => {
+  assertEquals(formatStoredPlayerId(SAMPLE_PLAYER_ID, ""), SAMPLE_PLAYER_ID);
+  assertEquals(formatStoredPlayerId(SAMPLE_PLAYER_ID, "   "), SAMPLE_PLAYER_ID);
+  assertEquals(displayPlayerName(""), "匿名");
+  assertEquals(displayPlayerName("Alice"), "Alice");
 });
 
 Deno.test("load/save/add high scores keep top 5 by score", () => {
