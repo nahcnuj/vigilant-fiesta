@@ -3,8 +3,6 @@ name: Owner-approved auto-merge
 on:
   pull_request_review:
     types: [submitted]
-  pull_request_target:
-    types: [closed]
 
 permissions:
   contents: write
@@ -13,7 +11,7 @@ permissions:
 
 jobs:
   enable:
-    if: github.event_name == 'pull_request_review'
+    if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved'
     # Keep this pin on the full SHA of a 3-part conahcnuj release tag (for
     # example v2026.12.08) so Dependabot proposes minor/major updates such as
     # 2026.12.x and 2027.x.x instead of only 4-part patch tags.
@@ -23,37 +21,80 @@ jobs:
       pr-number: ${{ github.event.pull_request.number }}
       head-sha: ${{ github.event.pull_request.head.sha }}
 
-  # GITHUB_TOKEN merges (including native auto-merge) do not emit `push`, so
-  # `on: push` in ci.yml and deploy-pages.yml never fires for them. Upstream
-  # post-merge-dispatch only runs on an immediate merge, not when native
-  # auto-merge is queued after a refused merge, so listen for the merged PR
-  # closing instead of polling after the review. Use pull_request_target so
-  # the base-branch workflow runs for every merged PR (not only PRs whose
-  # merge ref contains this trigger). Only GITHUB_TOKEN merges suppress
-  # `push`; human or GitHub App merges already emit `push`, so skip
-  # dispatching those to avoid running CI and Pages deploy twice.
-  # `merged_by.login` is `app/github-actions` for GITHUB_TOKEN merges (not
-  # `github-actions[bot]`), so match both forms.
-  dispatch-pages:
+  # GITHUB_TOKEN merges (including native auto-merge) do not emit `push` and do
+  # not trigger other workflows, so `on: push` in ci.yml/deploy-pages.yml never
+  # fires and a `pull_request_target: closed` handler is never started. After
+  # the reusable workflow above returns, dispatch CI and Pages when the PR is
+  # actually merged. If the reusable workflow only queued native auto-merge
+  # (immediate merge refused), poll until GitHub merges the PR.
+  # Only GITHUB_TOKEN merges suppress `push`; human or GitHub App merges
+  # already emit `push`, so skip dispatching those to avoid double runs.
+  dispatch-after-merge:
     name: Dispatch CI and Pages deploy after merge
+    needs: enable
     if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'main' &&
-      (github.event.pull_request.merged_by.login == 'github-actions[bot]' ||
-       github.event.pull_request.merged_by.login == 'app/github-actions' ||
-       github.event.pull_request.merged_by.login == 'github-actions')
+      github.event_name == 'pull_request_review' &&
+      github.event.review.state == 'approved' &&
+      github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Dispatch ci.yml and deploy-pages.yml on main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGED_BY: ${{ github.event.pull_request.merged_by.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          echo "PR #${PR_NUMBER} was merged by GITHUB_TOKEN (${MERGED_BY}); dispatching ci.yml and deploy-pages.yml on main."
-          gh workflow run ci.yml --repo "$GH_REPO" --ref main
-          gh workflow run deploy-pages.yml --repo "$GH_REPO" --ref main
+
+          pr_state() {
+            gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '{merged: .merged, merged_by: (.merged_by.login // ""), state: .state, head: .head.sha}'
+          }
+
+          merged_by_token() {
+            case "$1" in
+              github-actions\[bot\]|app/github-actions|github-actions) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          # Wait for the merge to land. The reusable workflow may have merged
+          # immediately, or it may have only queued native auto-merge.
+          for i in $(seq 1 60); do
+            state="$(pr_state)"
+            merged="$(printf '%s' "$state" | jq -r .merged)"
+            merged_by="$(printf '%s' "$state" | jq -r .merged_by)"
+            head="$(printf '%s' "$state" | jq -r .head)"
+            pr_state_value="$(printf '%s' "$state" | jq -r .state)"
+
+            if [ "$merged" = "true" ]; then
+              if ! merged_by_token "$merged_by"; then
+                echo "PR #${PR_NUMBER} was merged by ${merged_by}; push already triggered workflows, skipping dispatch."
+                exit 0
+              fi
+              echo "PR #${PR_NUMBER} was merged by GITHUB_TOKEN (${merged_by}); dispatching ci.yml and deploy-pages.yml on main."
+              gh workflow run ci.yml --repo "$GH_REPO" --ref main
+              gh workflow run deploy-pages.yml --repo "$GH_REPO" --ref main
+              exit 0
+            fi
+
+            if [ "$pr_state_value" = "closed" ]; then
+              echo "PR #${PR_NUMBER} was closed without merge; skipping dispatch."
+              exit 0
+            fi
+
+            if [ "$head" != "$HEAD_SHA" ]; then
+              echo "PR #${PR_NUMBER} head moved to ${head}; approved commit ${HEAD_SHA} is no longer current, skipping."
+              exit 0
+            fi
+
+            if [ "$i" -eq 60 ]; then
+              break
+            fi
+            echo "PR #${PR_NUMBER} not merged yet (attempt ${i}/60); waiting for native auto-merge..."
+            sleep 30
+          done
+
+          echo "PR #${PR_NUMBER} was not merged within the wait window; skipping dispatch."
+          exit 0
