@@ -133,7 +133,12 @@ function fitGameToViewport(): void {
   }
 
   const rect = content.getBoundingClientRect();
-  const naturalW = rect.width || content.offsetWidth || availW;
+  const appRect = app.getBoundingClientRect();
+  // #game-content is clamped by max-width:100%, but the result card can still
+  // overflow it on very narrow phones (the 300px ad needs 316px minimum plus
+  // card padding). Measure scrollWidth too so the fitter scales the real width
+  // instead of letting the layout viewport expand and zoom the whole page out.
+  const naturalW = Math.max(rect.width, content.offsetWidth, content.scrollWidth) || availW;
   const naturalH = rect.height || content.offsetHeight || 1;
   const baseTop = rect.top;
   const availHFromTop = Math.max(240, vh - baseTop - padBottom - footerReserve);
@@ -144,25 +149,36 @@ function fitGameToViewport(): void {
   const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
   // Fit to the viewport so the whole game UI scales as one unit.
   const rawScale = Math.min(widthCap, heightCap);
-  // On game over never shrink below 1: downscaling would render the 300x300
-  // ranking ad smaller than its minimum and leave large empty side margins on
-  // phones. The compact narrow-screen result layout fits at 1:1 scale, and
-  // unusually short viewports can scroll instead.
+  // On game over prefer 1:1 so the 300x300 ranking ad is not shrunk and short
+  // viewports can scroll instead. Only scale below 1 when required to avoid
+  // horizontal overflow on very narrow screens.
   const resultShown = screens.playing.classList.contains("result-shown");
-  const minScale = resultShown ? 1 : 0.6;
-  const scaleCap = resultShown ? Math.max(widthCap, 1) : widthCap;
-  const scale = Math.min(Math.max(rawScale, minScale), 3, scaleCap);
+  const minScale = resultShown ? Math.min(1, widthCap) : 0.6;
+  const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
   content.style.transformOrigin = "top center";
-  content.style.transform = `scale(${safeScale})`;
+  // When children overflow #game-content's clamped box, scale around the
+  // center of the real content extent and translate it to the viewport center
+  // so narrow phones neither expand the layout viewport nor shift sideways.
+  const originX = rect.left + rect.width / 2;
+  const scaledCenterX = originX +
+    (rect.left + naturalW / 2 - originX) * safeScale;
+  const centerX = appRect.left + appRect.width / 2;
+  const rawDx = centerX - scaledCenterX;
+  const dx = Math.abs(rawDx) < 0.5 ? 0 : rawDx;
+  content.style.transform = dx
+    ? `translateX(${dx}px) scale(${safeScale})`
+    : `scale(${safeScale})`;
   // Reserve scroll space for the fixed footer only when scaled content would
   // otherwise sit behind it; adding it unconditionally creates blank scrollable
   // space below short screens such as the mobile game-over layout.
-  const appRect = app.getBoundingClientRect();
   const contentOffsetInApp = rect.top - appRect.top;
   const scaledContentBottom = baseTop + naturalH * safeScale;
-  const extraFooterSpace = footerH > 0 && scaledContentBottom > vh - footerH
+  const footerTop = footer && !footer.hidden
+    ? footer.getBoundingClientRect().top
+    : vh;
+  const extraFooterSpace = footerH > 0 && scaledContentBottom > footerTop
     ? footerReserve
     : 0;
   app.style.minHeight = `${

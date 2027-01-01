@@ -146,6 +146,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   async function assertGameOverLayout(
     page: any,
     label: string,
+    options: { allowAdDownscale?: boolean } = {},
   ): Promise<void> {
     await page.locator("#result-overlay:not([hidden])").waitFor({
       state: "visible",
@@ -158,6 +159,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         "ranking-ad-overlay",
         "ranking-ad-close",
         "result-overlay",
+        "game-content",
         "game-container",
         "result-board",
         "site-footer",
@@ -220,6 +222,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         ? Number(transform.match(/matrix\(([^,]+)/)?.[1] ?? 1)
         : 1;
       out.bodyScrollHeight = document.body.scrollHeight;
+      out.docScrollWidth = document.documentElement.scrollWidth;
       out.viewportWidth = window.innerWidth;
       return out;
     });
@@ -244,15 +247,43 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     }
     // The ad must render at full 300x300 CSS px on every screen, not just have
     // a 300x300 layout box that the viewport fitter shrinks below minimum size.
-    if (state["ad-result"].width < 300 || state["ad-result"].height < 300) {
+    // Below 320px there is not even room for 300px plus body padding, so a
+    // proportional downscale to avoid horizontal overflow is the only option.
+    const minRenderedAd = options.allowAdDownscale
+      ? 300 * state.contentScale - 1
+      : 300;
+    if (
+      state["ad-result"].width < minRenderedAd ||
+      state["ad-result"].height < minRenderedAd
+    ) {
       throw new Error(
-        `${label}: ranking ad must render at least 300x300 CSS px, got ` +
+        `${label}: ranking ad must render at least ${minRenderedAd} CSS px, got ` +
           `${state["ad-result"].width}x${state["ad-result"].height}`,
       );
     }
-    if (state.contentScale < 1) {
+    // Never shrink below 1 when the viewport is wide enough for the compact
+    // result card; on very narrow phones a mild downscale keeps the whole card
+    // inside the viewport instead of expanding the layout viewport sideways.
+    if (state.contentScale < 1 && state.viewportWidth >= 360) {
       throw new Error(
         `${label}: game over UI must not be downscaled, got scale=${state.contentScale}`,
+      );
+    }
+    if (state.contentScale < 0.8) {
+      throw new Error(
+        `${label}: game over UI is downscaled too far, got scale=${state.contentScale}`,
+      );
+    }
+    if (
+      state.docScrollWidth > state.viewportWidth + 1 ||
+      state["game-content"].right > state.viewportWidth + 1 ||
+      state["game-content"].left < -1
+    ) {
+      throw new Error(
+        `${label}: game over content overflows horizontally ` +
+          `(docScrollWidth=${state.docScrollWidth}, ` +
+          `content=[${state["game-content"].left}, ${state["game-content"].right}], ` +
+          `viewport=${state.viewportWidth})`,
       );
     }
     if (
@@ -413,6 +444,32 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await page.locator("#game-container canvas").waitFor({
           state: "visible",
           timeout: 5_000,
+        });
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name:
+      "game over layout: no horizontal overflow on narrow 320px phone",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4191, async (ORIGIN, browser) => {
+        const context = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 320, height: 700 },
+        });
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await reachGameOver(page);
+        await assertGameOverLayout(page, "narrow 320x700", {
+          allowAdDownscale: true,
         });
         await context.close();
       });
