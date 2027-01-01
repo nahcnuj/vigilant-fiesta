@@ -246,17 +246,16 @@ button:disabled {
 
 /* Result overlay */
 .result-overlay {
-  position: absolute;
-  inset: 0;
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  background: rgba(15, 20, 25, 0.72);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: transparent;
   border-radius: 12px;
   z-index: 10;
-  padding: 1rem;
+  padding: 0.75rem 0 0;
+  margin-top: 0.75rem;
+  width: 100%;
 }
 
 .result-overlay.hidden,
@@ -265,8 +264,8 @@ button:disabled {
 }
 
 .result-card {
-  overflow-x: hidden;
-  width: min(100%, 22rem);
+  overflow-x: auto;
+  width: min(100%, 24rem);
   padding: 1.25rem 1.25rem 1.5rem;
   background: rgba(26, 34, 44, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -810,25 +809,27 @@ button:disabled {
 
 /* Ranking ad overlay (covers top 5 area) */
 .ranking-board { position: relative; }
-.ranking-top-wrap { position: relative; min-height: 8.5rem; }
+.ranking-top-wrap { position: relative; min-height: 320px; overflow: auto; }
 .ranking-ad-overlay {
   position: absolute;
   inset: 0;
+  min-height: 320px;
   z-index: 5;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: 0.25rem;
+  padding: 0.5rem;
   background: rgba(15, 20, 25, 0.78);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   border-radius: 8px;
+  overflow: auto;
 }
 .ranking-ad-overlay.hidden, .ranking-ad-overlay[hidden] { display: none !important; }
 .ranking-ad-close {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
+  top: 0.35rem;
+  right: 0.35rem;
   width: 1.75rem;
   height: 1.75rem;
   padding: 0;
@@ -846,11 +847,14 @@ button:disabled {
 }
 .ranking-ad-close:hover { background: rgba(255,255,255,0.15); }
 #ad-result.ad-slot.ranking-ad-slot {
-  width: min(100%, 320px);
-  min-height: 180px;
-  max-height: 100%;
-  margin: 0.25rem auto 0;
-  aspect-ratio: auto;
+  width: 300px;
+  min-width: 300px;
+  min-height: 300px;
+  max-width: 100%;
+  max-height: none;
+  margin: 0 auto;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
 }
 
 /* Operation guide overlay */
