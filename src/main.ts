@@ -120,9 +120,17 @@ function fitGameToViewport(): void {
   const vh = getViewportHeight();
   const bodyStyles = getComputedStyle(document.body);
   const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
-  const footerH = footer && !footer.hidden
-    ? footer.getBoundingClientRect().height
+  const footerRect = footer && !footer.hidden
+    ? footer.getBoundingClientRect()
+    : null;
+  const footerH = footerRect ? footerRect.height : 0;
+  // Fixed positioning follows window.innerHeight, which can briefly differ from
+  // visualViewport.height on mobile. Derive the footer top in vh coordinates so
+  // the clearance holds once the mobile viewport settles.
+  const footerInset = footerRect
+    ? Math.max(0, globalThis.innerHeight - footerRect.bottom)
     : 0;
+  const footerTop = footerRect ? vh - footerInset - footerH : vh;
   const footerReserve = footerH > 0 ? footerH + 16 : 8;
   const availW = getAppContentWidth();
 
@@ -133,7 +141,12 @@ function fitGameToViewport(): void {
   }
 
   const rect = content.getBoundingClientRect();
-  const naturalW = rect.width || content.offsetWidth || availW;
+  const appRect = app.getBoundingClientRect();
+  // #game-content is clamped by max-width:100%, but the result card can still
+  // overflow it on very narrow phones (the 300px ad needs 316px minimum plus
+  // card padding). Measure scrollWidth too so the fitter scales the real width
+  // instead of letting the layout viewport expand and zoom the whole page out.
+  const naturalW = Math.max(rect.width, content.offsetWidth, content.scrollWidth) || availW;
   const naturalH = rect.height || content.offsetHeight || 1;
   const baseTop = rect.top;
   const availHFromTop = Math.max(240, vh - baseTop - padBottom - footerReserve);
@@ -144,19 +157,50 @@ function fitGameToViewport(): void {
   const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
   // Fit to the viewport so the whole game UI scales as one unit.
   const rawScale = Math.min(widthCap, heightCap);
-  // Allow upscale on large/wide screens; allow mild downscale on small screens.
-  const minScale = 0.6;
+  // On game over prefer 1:1 so the 300x300 ranking ad is not shrunk and short
+  // viewports can scroll instead. Only scale below 1 when required to avoid
+  // horizontal overflow on very narrow screens.
+  const resultShown = screens.playing.classList.contains("result-shown");
+  const minScale = resultShown ? Math.min(1, widthCap) : 0.6;
   const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
-  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  let safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  // On game over, the ranking ad is the last content that must stay visible.
+  // Use its unscaled bottom to keep a clearance above the fixed privacy footer
+  // even when font metrics make the footer taller on very narrow phones.
+  const ad = resultShown ? document.getElementById("ad-result") : null;
+  const adBottom = ad ? ad.getBoundingClientRect().bottom : 0;
+  const visibleOffset = ad && adBottom > baseTop ? adBottom - baseTop : naturalH;
+  if (resultShown && footerH > 0 && visibleOffset > 0) {
+    const maxAdScale = (footerTop - 12 - baseTop) / visibleOffset;
+    if (maxAdScale < safeScale) {
+      safeScale = Math.max(0.8, maxAdScale);
+    }
+  }
 
   content.style.transformOrigin = "top center";
-  content.style.transform = `scale(${safeScale})`;
-  // Reserve layout space for the scaled content so the footer doesn't overlap.
-  // Footer is outside #game-content (not scaled), so include it in min height.
-  const appRect = app.getBoundingClientRect();
+  // When children overflow #game-content's clamped box, scale around the
+  // center of the real content extent and translate it to the viewport center
+  // so narrow phones neither expand the layout viewport nor shift sideways.
+  const originX = rect.left + rect.width / 2;
+  const scaledCenterX = originX +
+    (rect.left + naturalW / 2 - originX) * safeScale;
+  const centerX = appRect.left + appRect.width / 2;
+  const rawDx = centerX - scaledCenterX;
+  const dx = Math.abs(rawDx) < 0.5 ? 0 : rawDx;
+  content.style.transform = dx
+    ? `translateX(${dx}px) scale(${safeScale})`
+    : `scale(${safeScale})`;
+  // Reserve scroll space for the fixed footer only when scaled content would
+  // otherwise sit behind it; adding it unconditionally creates blank scrollable
+  // space below short screens such as the mobile game-over layout.
   const contentOffsetInApp = rect.top - appRect.top;
+  const scaledVisibleBottom = baseTop + visibleOffset * safeScale;
+  const extraFooterSpace = footerH > 0 && scaledVisibleBottom > footerTop
+    ? footerReserve
+    : 0;
   app.style.minHeight = `${
-    Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)
+    Math.ceil(contentOffsetInApp + naturalH * safeScale + extraFooterSpace)
   }px`;
 }
 
@@ -210,6 +254,10 @@ function setResultOverlayVisible(visible: boolean): void {
   resultOverlay.hidden = !visible;
   resultOverlay.classList.toggle("hidden", !visible);
   screens.playing.classList.toggle("result-shown", visible);
+  document.getElementById("screen-stack")?.classList.toggle(
+    "result-shown",
+    visible,
+  );
 }
 
 function updateHud(): void {

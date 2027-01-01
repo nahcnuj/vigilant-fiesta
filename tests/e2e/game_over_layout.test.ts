@@ -146,6 +146,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   async function assertGameOverLayout(
     page: any,
     label: string,
+    options: { allowAdDownscale?: boolean } = {},
   ): Promise<void> {
     await page.locator("#result-overlay:not([hidden])").waitFor({
       state: "visible",
@@ -158,6 +159,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         "ranking-ad-overlay",
         "ranking-ad-close",
         "result-overlay",
+        "game-content",
         "game-container",
         "result-board",
         "site-footer",
@@ -179,6 +181,8 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           hidden: el.hidden,
         };
       }
+      const appEl = document.getElementById("app");
+      out.app = appEl ? appEl.getBoundingClientRect().toJSON() : null;
       const card = document.querySelector(".result-card");
       const wrap = document.querySelector(".ranking-top-wrap");
       const ins = document.querySelector("#ad-result ins");
@@ -203,6 +207,27 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       out.boardSrc = board?.getAttribute("src")?.length ?? 0;
       out.boardNaturalWidth = board?.naturalWidth ?? 0;
       out.boardNaturalHeight = board?.naturalHeight ?? 0;
+      // A non-empty data URL is not enough: the upscaled snapshot must actually
+      // contain the final board's colored blocks, not a blank cleared canvas.
+      out.boardContentPixels = (() => {
+        if (!board || !board.complete || board.naturalWidth < 1) return 0;
+        const c = document.createElement("canvas");
+        c.width = Math.min(board.naturalWidth, 160);
+        c.height = Math.min(board.naturalHeight, 200);
+        const ctx = c.getContext("2d");
+        if (!ctx) return 0;
+        ctx.drawImage(board, 0, 0, c.width, c.height);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let count = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          // Blocks are vivid blue/red; board background (#1a222c) and a blank
+          // cleared canvas (black) are both near-neutral.
+          const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+          if (d[i + 3] > 0 && saturation > 40) count++;
+        }
+        return count;
+      })();
       out.overlayScroll = (() => {
         const el = document.getElementById("ranking-ad-overlay");
         return el
@@ -214,6 +239,14 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           }
           : null;
       })();
+      const content = document.getElementById("game-content");
+      const transform = content ? getComputedStyle(content).transform : "none";
+      out.contentScale = transform && transform !== "none"
+        ? Number(transform.match(/matrix\(([^,]+)/)?.[1] ?? 1)
+        : 1;
+      out.bodyScrollHeight = document.body.scrollHeight;
+      out.docScrollWidth = document.documentElement.scrollWidth;
+      out.viewportWidth = window.innerWidth;
       return out;
     });
     if (!state) throw new Error(`missing result layout elements on ${label}`);
@@ -235,16 +268,67 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `${state.ins.offsetWidth}x${state.ins.offsetHeight}`,
       );
     }
-    // On desktop there is enough room for the ad to render at full 300x300
-    // visual size (not just layout size scaled down by the viewport fitter).
+    // The ad must render at full 300x300 CSS px on every screen, not just have
+    // a 300x300 layout box that the viewport fitter shrinks below minimum size.
+    // Below 320px there is not even room for 300px plus body padding, so a
+    // proportional downscale to avoid horizontal overflow is the only option.
+    const minRenderedAd = options.allowAdDownscale
+      ? 300 * state.contentScale - 1
+      : 300;
     if (
-      label.startsWith("desktop") &&
-      (state["ad-result"].width < 300 || state["ad-result"].height < 300)
+      state["ad-result"].width < minRenderedAd ||
+      state["ad-result"].height < minRenderedAd
     ) {
       throw new Error(
-        `${label}: ranking ad must render at least 300x300 CSS px, got ` +
+        `${label}: ranking ad must render at least ${minRenderedAd} CSS px, got ` +
           `${state["ad-result"].width}x${state["ad-result"].height}`,
       );
+    }
+    // Never shrink below 1 when the viewport is wide enough for the compact
+    // result card; on very narrow phones a mild downscale keeps the whole card
+    // inside the viewport instead of expanding the layout viewport sideways.
+    if (state.contentScale < 1 && state.viewportWidth >= 360) {
+      throw new Error(
+        `${label}: game over UI must not be downscaled, got scale=${state.contentScale}`,
+      );
+    }
+    if (state.contentScale < 0.8) {
+      throw new Error(
+        `${label}: game over UI is downscaled too far, got scale=${state.contentScale}`,
+      );
+    }
+    if (
+      state.docScrollWidth > state.viewportWidth + 1 ||
+      state["game-content"].right > state.viewportWidth + 1 ||
+      state["game-content"].left < -1
+    ) {
+      throw new Error(
+        `${label}: game over content overflows horizontally ` +
+          `(docScrollWidth=${state.docScrollWidth}, ` +
+          `content=[${state["game-content"].left}, ${state["game-content"].right}], ` +
+          `viewport=${state.viewportWidth})`,
+      );
+    }
+    if (
+      state.card.width < Math.min(300, state.viewportWidth - 40)
+    ) {
+      throw new Error(
+        `${label}: result card must use the available width, got ` +
+          `${state.card.width} in ${state.viewportWidth}`,
+      );
+    }
+    // On narrow screens the result card spans the full width and must stay
+    // centered in the available width even when the fitter scales it down.
+    if (state.viewportWidth < 760) {
+      const appCenter = (state.app.left + state.app.right) / 2;
+      const overlayCenter = (state["result-overlay"].left +
+        state["result-overlay"].right) / 2;
+      if (Math.abs(overlayCenter - appCenter) > 2) {
+        throw new Error(
+          `${label}: result overlay must be centered in the available width ` +
+            `(overlay center=${overlayCenter}, app center=${appCenter})`,
+        );
+      }
     }
     if (!contains(state["ranking-ad-overlay"], state["ad-result"])) {
       throw new Error(`${label}: ranking ad is clipped by its overlay`);
@@ -270,6 +354,15 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     if (rectsOverlap(state["site-footer"], state["ad-result"])) {
       throw new Error(`${label}: privacy footer overlaps the ranking ad`);
     }
+    // Leave a visible gap above the fixed footer so small differences in font
+    // metrics/wrapping cannot make the ad touch or slide behind it.
+    if (state["ad-result"].bottom > state["site-footer"].top - 12) {
+      throw new Error(
+        `${label}: ranking ad needs clearance above the privacy footer ` +
+          `(ad bottom=${state["ad-result"].bottom}, ` +
+          `footer top=${state["site-footer"].top})`,
+      );
+    }
     if (rectsOverlap(state["result-overlay"], state["game-container"])) {
       throw new Error(`${label}: result overlay covers the final game board`);
     }
@@ -288,6 +381,12 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     ) {
       throw new Error(`${label}: final board thumbnail is not rendered`);
     }
+    if (state.boardContentPixels < 100) {
+      throw new Error(
+        `${label}: final board thumbnail is blank ` +
+          `(content pixels=${state.boardContentPixels})`,
+      );
+    }
     if (
       state["ad-result"].bottom > state.viewportHeight + 1 ||
       state["ad-result"].top < 0 ||
@@ -298,6 +397,16 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `(ad bottom=${
             state["ad-result"].bottom
           }, card bottom=${state.card.bottom}, ` +
+          `viewport=${state.viewportHeight})`,
+      );
+    }
+    if (
+      label.startsWith("mobile") &&
+      state.bodyScrollHeight > state.viewportHeight + 40
+    ) {
+      throw new Error(
+        `${label}: game over must not leave blank scrollable space ` +
+          `(body scrollHeight=${state.bodyScrollHeight}, ` +
           `viewport=${state.viewportHeight})`,
       );
     }
@@ -349,6 +458,70 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await reachGameOver(page);
         await assertGameOverLayout(page, "mobile 390x844");
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name:
+      "game over layout: full-width readable result at reported phone size (360x840)",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4192, async (ORIGIN, browser) => {
+        const context = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 360, height: 840 },
+        });
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await reachGameOver(page);
+        await assertGameOverLayout(page, "mobile 360x840");
+        await page.locator("#ranking-ad-close").click({ timeout: 5_000 });
+        await page.locator("#ranking-ad-overlay").waitFor({
+          state: "hidden",
+          timeout: 5_000,
+        });
+        await page.locator("#btn-retry").waitFor({
+          state: "visible",
+          timeout: 5_000,
+        });
+        await page.locator("#btn-retry").click({ timeout: 5_000 });
+        await page.locator("#game-container canvas").waitFor({
+          state: "visible",
+          timeout: 5_000,
+        });
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name:
+      "game over layout: no horizontal overflow on narrow 320px phone",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4191, async (ORIGIN, browser) => {
+        const context = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 320, height: 700 },
+        });
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await reachGameOver(page);
+        await assertGameOverLayout(page, "narrow 320x700", {
+          allowAdDownscale: true,
+        });
         await context.close();
       });
     },
