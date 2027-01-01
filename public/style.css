@@ -365,6 +365,7 @@ button:disabled {
 
 .ranking {
   margin: 0.25rem 0 0.5rem;
+  width: 100%;
   text-align: left;
 }
 
@@ -712,7 +713,7 @@ button:disabled {
   align-items: center;
   width: min(100%, 24rem);
   min-height: min(90vh, 520px);
-  padding: 1.25rem 1.25rem 1rem;
+  padding: 1rem 0.75rem 1rem;
 }
 
 .result-summary {
@@ -809,21 +810,27 @@ button:disabled {
 
 /* Ranking ad overlay (covers top 5 area) */
 .ranking-board { position: relative; }
-.ranking-top-wrap { position: relative; min-height: 320px; overflow: auto; }
+.ranking-top-wrap {
+  position: relative;
+  width: 100%;
+  /* 300px ad + 8px horizontal padding on each side */
+  min-width: 316px;
+  min-height: 344px;
+}
 .ranking-ad-overlay {
   position: absolute;
   inset: 0;
-  min-height: 320px;
+  min-height: 344px;
   z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.5rem;
+  /* Leave room above the 300px ad for the close button so they don't overlap. */
+  padding: 2.25rem 0.5rem 0.5rem;
   background: rgba(15, 20, 25, 0.78);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   border-radius: 8px;
-  overflow: auto;
 }
 .ranking-ad-overlay.hidden, .ranking-ad-overlay[hidden] { display: none !important; }
 .ranking-ad-close {
@@ -849,12 +856,56 @@ button:disabled {
 #ad-result.ad-slot.ranking-ad-slot {
   width: 300px;
   min-width: 300px;
+  height: 300px;
   min-height: 300px;
-  max-width: 100%;
+  max-width: none;
   max-height: none;
   margin: 0 auto;
   aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
   overflow: hidden;
+}
+
+/* On narrow screens, keep the final board and the result card together in the
+   first view by making the (already thumbnailed) live board more compact. */
+@media (max-width: 759px) {
+  #screen-playing.result-shown #game-container {
+    width: min(100%, 240px);
+  }
+  #screen-playing.result-shown .result-summary {
+    gap: 0.5rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+  #screen-playing.result-shown .result-board {
+    width: 5.5rem;
+  }
+  #screen-playing.result-shown .share-button {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
+/* On wide screens, place the result card beside the final board so the board
+   stays visible and the 300x300 ranking ad is not scaled down or covered. */
+@media (min-width: 760px) {
+  #screen-playing.result-shown {
+    display: grid;
+    grid-template-columns: auto minmax(340px, 24rem);
+    grid-template-areas: "play result";
+    align-items: start;
+    justify-content: center;
+    gap: 1rem;
+  }
+  #screen-playing.result-shown #play-layout {
+    grid-area: play;
+    width: auto;
+  }
+  #screen-playing.result-shown .result-overlay {
+    grid-area: result;
+    margin-top: 0;
+    padding: 0;
+    width: 100%;
+  }
 }
 
 /* Operation guide overlay */
