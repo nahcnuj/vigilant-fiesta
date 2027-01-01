@@ -29,4 +29,3 @@ Deno.test("dataUrlToFile returns null for null or invalid data URL", () => {
   assertEquals(dataUrlToFile(null, "final-board.png"), null);
   assertEquals(dataUrlToFile("invalid", "final-board.png"), null);
 });
-
