@@ -242,8 +242,14 @@ twq('config','ov0j6');
         toggle.textContent = expanded ? '詳細' : '閉じる';
         details.hidden = expanded;
       });
+      function closeDetails() {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.textContent = '詳細';
+        details.hidden = true;
+      }
       accept.addEventListener('click', function () {
         writeConsent('granted');
+        closeDetails();
         render();
       });
       decline.addEventListener('click', function () {
@@ -254,6 +260,7 @@ twq('config','ov0j6');
             gaScript.parentNode.removeChild(gaScript);
           }
         }
+        closeDetails();
         render();
       });
       render();
