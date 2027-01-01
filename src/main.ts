@@ -70,9 +70,10 @@ let playEnded = false;
 let fitRaf = 0;
 
 function getAppContentWidth(): number {
-  const app = document.getElementById("app");
-  if (!app) return Math.min(globalThis.innerWidth - 24, 640);
-  return app.clientWidth;
+  const bodyStyles = getComputedStyle(document.body);
+  const padX = (parseFloat(bodyStyles.paddingLeft) || 0) +
+    (parseFloat(bodyStyles.paddingRight) || 0);
+  return Math.max(240, globalThis.innerWidth - padX);
 }
 
 function getViewportHeight(): number {
@@ -129,7 +130,9 @@ function fitGameToViewport(): void {
   // Footer is outside #game-content (not scaled), so include it in min height.
   const appRect = app.getBoundingClientRect();
   const contentOffsetInApp = rect.top - appRect.top;
-  app.style.minHeight = `${Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)}px`;
+  app.style.minHeight = `${
+    Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)
+  }px`;
 }
 
 function scheduleFitBoard(): void {
