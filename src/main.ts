@@ -116,12 +116,10 @@ function fitGameToViewport(): void {
   // the viewport while preserving aspect ratio. Never overflow horizontally.
   const widthCap = naturalW > 0 ? availW / naturalW : 1;
   const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
-  // Playing screen should fit in the viewport; title screen may scroll vertically.
-  const rawScale = screens.playing.hidden
-    ? widthCap
-    : Math.min(widthCap, heightCap);
+  // Fit to the viewport so the whole game UI scales as one unit.
+  const rawScale = Math.min(widthCap, heightCap);
   // Allow upscale on large/wide screens; allow mild downscale on small screens.
-  const minScale = screens.playing.hidden ? 1 : 0.6;
+  const minScale = 0.6;
   const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
