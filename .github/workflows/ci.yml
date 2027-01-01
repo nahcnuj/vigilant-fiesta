@@ -5,8 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # GITHUB_TOKEN merges (auto-merge) do not trigger `push` workflows, so CI is
-  # dispatched explicitly on main when a merge lands.
+  # GITHUB_TOKEN merges (auto-merge) do not trigger `push` workflows, so
+  # auto-merge.yml dispatches this workflow on main once the PR has merged.
   workflow_dispatch:
 
 permissions:

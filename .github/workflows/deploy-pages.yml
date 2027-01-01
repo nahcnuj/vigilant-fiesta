@@ -3,8 +3,8 @@ name: Deploy Pages
 # Deploy only from main. `workflow_run` on CI is intentionally not used: CI also
 # runs on pull requests, and filtering those runs with a job `if` created a
 # skipped Deploy Pages job on every PR CI completion. GITHUB_TOKEN merges by
-# auto-merge do not emit `push` either, so this workflow is dispatched
-# explicitly with `workflow_dispatch` once the merge has landed.
+# auto-merge do not emit `push` either, so auto-merge.yml dispatches this
+# workflow explicitly with `workflow_dispatch` once the merge has landed.
 on:
   push:
     branches: [main]
