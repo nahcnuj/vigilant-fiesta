@@ -48,6 +48,7 @@ twq('config','ov0j6');
       </h1>
     </header>
 
+    <div id="screen-stack">
     <section id="screen-title" class="screen" data-screen="title">
       <p class="blurb">数式を組んで消す、落ち物パズル。</p>
       <div class="rule-example" data-rule-example aria-label="ルール例">
@@ -149,6 +150,7 @@ twq('config','ov0j6');
         </div>
       </div>
     </section>
+    </div>
 
     </div>
     <footer id="site-footer" class="privacy-note" aria-label="プライバシー情報">
@@ -250,8 +252,14 @@ twq('config','ov0j6');
         toggle.textContent = expanded ? '詳細' : '閉じる';
         details.hidden = expanded;
       });
+      function closeDetails() {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.textContent = '詳細';
+        details.hidden = true;
+      }
       accept.addEventListener('click', function () {
         writeConsent('granted');
+        closeDetails();
         render();
       });
       decline.addEventListener('click', function () {
@@ -262,6 +270,7 @@ twq('config','ov0j6');
             gaScript.parentNode.removeChild(gaScript);
           }
         }
+        closeDetails();
         render();
       });
       render();

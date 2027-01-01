@@ -79,10 +79,22 @@ let playerName = playerIdentity.name;
 let playEnded = false;
 let fitRaf = 0;
 
+function ensureRenderer(): Renderer {
+  if (!renderer) {
+    renderer = new Renderer(WIDTH, HEIGHT);
+    renderer.attachTo("game-container");
+  }
+  return renderer;
+}
+
 function getAppContentWidth(): number {
   const app = document.getElementById("app");
-  if (!app) return Math.min(globalThis.innerWidth - 24, 640);
-  return app.clientWidth;
+  const bodyStyles = getComputedStyle(document.body);
+  const padX = (parseFloat(bodyStyles.paddingLeft) || 0) +
+    (parseFloat(bodyStyles.paddingRight) || 0);
+  const viewportW = Math.max(240, globalThis.innerWidth - padX);
+  const appW = app?.clientWidth ?? 0;
+  return appW > 0 ? Math.min(viewportW, appW) : viewportW;
 }
 
 function getViewportHeight(): number {
@@ -110,9 +122,9 @@ function fitGameToViewport(): void {
   const footerReserve = footerH > 0 ? footerH + 16 : 8;
   const availW = getAppContentWidth();
 
-  // Use the board's natural/base size as the mobile baseline, then scale the
-  // whole content (title/HUD/board) uniformly. This keeps everything proportional.
-  if (renderer && !screens.playing.hidden) {
+  // Fit the board at its natural size before measuring, so both title and
+  // playing layouts use the same baseline and don't jump on first start.
+  if (renderer) {
     renderer.fit(320, 400);
   }
 
@@ -126,12 +138,10 @@ function fitGameToViewport(): void {
   // the viewport while preserving aspect ratio. Never overflow horizontally.
   const widthCap = naturalW > 0 ? availW / naturalW : 1;
   const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
-  // Playing screen should fit in the viewport; title screen may scroll vertically.
-  const rawScale = screens.playing.hidden
-    ? widthCap
-    : Math.min(widthCap, heightCap);
+  // Fit to the viewport so the whole game UI scales as one unit.
+  const rawScale = Math.min(widthCap, heightCap);
   // Allow upscale on large/wide screens; allow mild downscale on small screens.
-  const minScale = screens.playing.hidden ? 1 : 0.6;
+  const minScale = 0.6;
   const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
@@ -141,7 +151,9 @@ function fitGameToViewport(): void {
   // Footer is outside #game-content (not scaled), so include it in min height.
   const appRect = app.getBoundingClientRect();
   const contentOffsetInApp = rect.top - appRect.top;
-  app.style.minHeight = `${Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)}px`;
+  app.style.minHeight = `${
+    Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)
+  }px`;
 }
 
 function scheduleFitBoard(): void {
@@ -260,10 +272,7 @@ async function startPlay(): Promise<void> {
   playEnded = false;
 
   showScreen("playing");
-  if (!renderer) {
-    renderer = new Renderer(WIDTH, HEIGHT);
-    renderer.attachTo("game-container");
-  }
+  ensureRenderer();
   scheduleFitBoard();
   const startedAtMs = Date.now();
   playRecord = new PlayRecordBuilder(startedAtMs);
@@ -355,7 +364,7 @@ async function startPlay(): Promise<void> {
     guide.show();
   } else {
     tickerFn = makeTicker();
-    renderer.addTicker(tickerFn);
+    ensureRenderer().addTicker(tickerFn);
   }
 }
 
@@ -532,6 +541,9 @@ btnRetry.addEventListener("click", () => {
   void startPlay();
 });
 
+ensureRenderer();
+fitGameToViewport();
+paint();
 showScreen("title");
 initControlsCarousel();
 setResultOverlayVisible(false);
