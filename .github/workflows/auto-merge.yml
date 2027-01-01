@@ -21,12 +21,11 @@ jobs:
       pr-number: ${{ github.event.pull_request.number }}
       head-sha: ${{ github.event.pull_request.head.sha }}
 
-  # GITHUB_TOKEN merges (including native auto-merge) do not emit `push` and do
-  # not trigger other workflows, so `on: push` in ci.yml/deploy-pages.yml never
-  # fires and a `pull_request_target: closed` handler is never started. After
-  # the reusable workflow above returns, dispatch CI and Pages when the PR is
-  # actually merged. If the reusable workflow only queued native auto-merge
-  # (immediate merge refused), poll until GitHub merges the PR.
+  # GITHUB_TOKEN merges (including native auto-merge) do not emit `push`, so
+  # `on: push` in ci.yml and deploy-pages.yml never fires for them. The
+  # pull_request_target.closed trigger cannot be used for this: events caused
+  # by GITHUB_TOKEN do not create new workflow runs. Instead, after the
+  # reusable workflow above returns, poll until the PR is actually merged.
   # Only GITHUB_TOKEN merges suppress `push`; human or GitHub App merges
   # already emit `push`, so skip dispatching those to avoid double runs.
   dispatch-after-merge:
@@ -37,7 +36,7 @@ jobs:
       github.event.review.state == 'approved' &&
       github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Dispatch ci.yml and deploy-pages.yml on main
         env:
@@ -48,10 +47,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          pr_state() {
-            gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '{merged: .merged, merged_by: (.merged_by.login // ""), state: .state, head: .head.sha}'
-          }
-
           merged_by_token() {
             case "$1" in
               github-actions\[bot\]|app/github-actions|github-actions) return 0 ;;
@@ -61,12 +56,24 @@ jobs:
 
           # Wait for the merge to land. The reusable workflow may have merged
           # immediately, or it may have only queued native auto-merge.
-          for i in $(seq 1 60); do
-            state="$(pr_state)"
-            merged="$(printf '%s' "$state" | jq -r .merged)"
-            merged_by="$(printf '%s' "$state" | jq -r .merged_by)"
-            head="$(printf '%s' "$state" | jq -r .head)"
-            pr_state_value="$(printf '%s' "$state" | jq -r .state)"
+          deadline=$((SECONDS + 30 * 60))
+          while true; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for PR #${PR_NUMBER} to merge; nothing dispatched." >&2
+              exit 0
+            fi
+
+            if ! pr_json="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '{merged: .merged, merged_by: (.merged_by.login // ""), state: .state, head: .head.sha, auto_merge: (.auto_merge != null)}')"; then
+              echo "Could not read PR #${PR_NUMBER} state; retrying in 20s..."
+              sleep 20
+              continue
+            fi
+
+            merged="$(printf '%s' "$pr_json" | jq -r .merged)"
+            merged_by="$(printf '%s' "$pr_json" | jq -r .merged_by)"
+            head="$(printf '%s' "$pr_json" | jq -r .head)"
+            pr_state_value="$(printf '%s' "$pr_json" | jq -r .state)"
+            has_auto_merge="$(printf '%s' "$pr_json" | jq -r .auto_merge)"
 
             if [ "$merged" = "true" ]; then
               if ! merged_by_token "$merged_by"; then
@@ -79,8 +86,8 @@ jobs:
               exit 0
             fi
 
-            if [ "$pr_state_value" = "closed" ]; then
-              echo "PR #${PR_NUMBER} was closed without merge; skipping dispatch."
+            if [ "$pr_state_value" != "open" ]; then
+              echo "PR #${PR_NUMBER} is ${pr_state_value} (not merged); skipping dispatch."
               exit 0
             fi
 
@@ -89,12 +96,11 @@ jobs:
               exit 0
             fi
 
-            if [ "$i" -eq 60 ]; then
-              break
+            if [ "$has_auto_merge" != "true" ]; then
+              echo "PR #${PR_NUMBER} is open without queued auto-merge; nothing to dispatch."
+              exit 0
             fi
-            echo "PR #${PR_NUMBER} not merged yet (attempt ${i}/60); waiting for native auto-merge..."
-            sleep 30
-          done
 
-          echo "PR #${PR_NUMBER} was not merged within the wait window; skipping dispatch."
-          exit 0
+            echo "Waiting for auto-merge of PR #${PR_NUMBER}..."
+            sleep 20
+          done
