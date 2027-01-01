@@ -10,6 +10,10 @@ import { blockHue, blockLabel, nextPreview } from "./renderer/layout.ts";
 import { blockFillCss } from "./renderer/fill.ts";
 import { audio } from "./audio.ts";
 import { isE2e } from "./e2e.ts";
+import {
+  computeViewportFit,
+  type ViewportFitInput,
+} from "./viewport-fit.ts";
 import { createAdWaiter, requestAdsIn } from "./ads.ts";
 import {
   sendGameOverEvent,
@@ -117,22 +121,8 @@ function fitGameToViewport(): void {
   app.style.minHeight = "";
 
   const footer = document.getElementById("site-footer");
-  const vh = getViewportHeight();
   const bodyStyles = getComputedStyle(document.body);
   const padBottom = parseFloat(bodyStyles.paddingBottom) || 0;
-  const footerRect = footer && !footer.hidden
-    ? footer.getBoundingClientRect()
-    : null;
-  const footerH = footerRect ? footerRect.height : 0;
-  // Fixed positioning follows window.innerHeight, which can briefly differ from
-  // visualViewport.height on mobile. Derive the footer top in vh coordinates so
-  // the clearance holds once the mobile viewport settles.
-  const footerInset = footerRect
-    ? Math.max(0, globalThis.innerHeight - footerRect.bottom)
-    : 0;
-  const footerTop = footerRect ? vh - footerInset - footerH : vh;
-  const footerReserve = footerH > 0 ? footerH + 16 : 8;
-  const availW = getAppContentWidth();
 
   // Fit the board at its natural size before measuring, so both title and
   // playing layouts use the same baseline and don't jump on first start.
@@ -146,62 +136,76 @@ function fitGameToViewport(): void {
   // overflow it on very narrow phones (the 300px ad needs 316px minimum plus
   // card padding). Measure scrollWidth too so the fitter scales the real width
   // instead of letting the layout viewport expand and zoom the whole page out.
-  const naturalW = Math.max(rect.width, content.offsetWidth, content.scrollWidth) || availW;
+  const naturalW = Math.max(rect.width, content.offsetWidth, content.scrollWidth) ||
+    getAppContentWidth();
   const naturalH = rect.height || content.offsetHeight || 1;
   const baseTop = rect.top;
-  const availHFromTop = Math.max(240, vh - baseTop - padBottom - footerReserve);
-
-  // Uniformly scale the whole game content (title/HUD/board/etc.) to fill
-  // the viewport while preserving aspect ratio. Never overflow horizontally.
-  const widthCap = naturalW > 0 ? availW / naturalW : 1;
-  const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
-  // Fit to the viewport so the whole game UI scales as one unit.
-  const rawScale = Math.min(widthCap, heightCap);
-  // On game over prefer 1:1 so the 300x300 ranking ad is not shrunk and short
-  // viewports can scroll instead. Only scale below 1 when required to avoid
-  // horizontal overflow on very narrow screens.
-  const resultShown = screens.playing.classList.contains("result-shown");
-  const minScale = resultShown ? Math.min(1, widthCap) : 0.6;
-  const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
-  let safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
   // On game over, the ranking ad is the last content that must stay visible.
-  // Use its unscaled bottom to keep a clearance above the fixed privacy footer
-  // even when font metrics make the footer taller on very narrow phones.
+  // Measure its unscaled bottom while transform is reset.
+  const resultShown = screens.playing.classList.contains("result-shown");
   const ad = resultShown ? document.getElementById("ad-result") : null;
   const adBottom = ad ? ad.getBoundingClientRect().bottom : 0;
   const visibleOffset = ad && adBottom > baseTop ? adBottom - baseTop : naturalH;
-  if (resultShown && footerH > 0 && visibleOffset > 0) {
-    const maxAdScale = (footerTop - 12 - baseTop) / visibleOffset;
-    if (maxAdScale < safeScale) {
-      safeScale = Math.max(0.8, maxAdScale);
-    }
-  }
 
-  content.style.transformOrigin = "top center";
-  // When children overflow #game-content's clamped box, scale around the
-  // center of the real content extent and translate it to the viewport center
-  // so narrow phones neither expand the layout viewport nor shift sideways.
-  const originX = rect.left + rect.width / 2;
-  const scaledCenterX = originX +
-    (rect.left + naturalW / 2 - originX) * safeScale;
-  const centerX = appRect.left + appRect.width / 2;
-  const rawDx = centerX - scaledCenterX;
-  const dx = Math.abs(rawDx) < 0.5 ? 0 : rawDx;
-  content.style.transform = dx
-    ? `translateX(${dx}px) scale(${safeScale})`
-    : `scale(${safeScale})`;
-  // Reserve scroll space for the fixed footer only when scaled content would
-  // otherwise sit behind it; adding it unconditionally creates blank scrollable
-  // space below short screens such as the mobile game-over layout.
-  const contentOffsetInApp = rect.top - appRect.top;
-  const scaledVisibleBottom = baseTop + visibleOffset * safeScale;
-  const extraFooterSpace = footerH > 0 && scaledVisibleBottom > footerTop
-    ? footerReserve
-    : 0;
-  app.style.minHeight = `${
-    Math.ceil(contentOffsetInApp + naturalH * safeScale + extraFooterSpace)
-  }px`;
+  const measureFooter = () => {
+    const vh = getViewportHeight();
+    const footerRect = footer && !footer.hidden
+      ? footer.getBoundingClientRect()
+      : null;
+    const footerH = footerRect ? footerRect.height : 0;
+    // Fixed positioning follows window.innerHeight, which can briefly differ from
+    // visualViewport.height on mobile. Derive the footer top in vh coordinates so
+    // the clearance holds once the mobile viewport settles.
+    const footerInset = footerRect
+      ? Math.max(0, globalThis.innerHeight - footerRect.bottom)
+      : 0;
+    const footerTop = footerRect ? vh - footerInset - footerH : vh;
+    return { vh, footerH, footerTop };
+  };
+
+  const applyFit = (input: ViewportFitInput): void => {
+    const { scale, dx, minHeight } = computeViewportFit(input);
+    content.style.transformOrigin = "top center";
+    content.style.transform = dx
+      ? `translateX(${dx}px) scale(${scale})`
+      : `scale(${scale})`;
+    app.style.minHeight = `${minHeight}px`;
+  };
+
+  const baseInput: ViewportFitInput = {
+    availW: getAppContentWidth(),
+    vh: getViewportHeight(),
+    baseTop,
+    contentLeft: rect.left,
+    contentWidth: rect.width,
+    appLeft: appRect.left,
+    appWidth: appRect.width,
+    appTop: appRect.top,
+    naturalW,
+    naturalH,
+    visibleOffset,
+    padBottom,
+    footerH: 0,
+    footerTop: 0,
+    resultShown,
+  };
+
+  // Pass 1: apply a first fit that already respects widthCap. While content was
+  // unscaled on narrow phones, its overflowing children expanded the mobile
+  // layout viewport (innerWidth), which widened the fixed footer and shrank its
+  // wrapped height. Applying this transform shrinks the layout viewport back.
+  const initialFooter = measureFooter();
+  applyFit({ ...baseInput, ...initialFooter });
+
+  // Pass 2: re-measure footer geometry and available width in the settled
+  // layout viewport so footer clearance uses the footer's real wrapped height.
+  const settledFooter = measureFooter();
+  applyFit({
+    ...baseInput,
+    availW: getAppContentWidth(),
+    ...settledFooter,
+  });
 }
 
 function scheduleFitBoard(): void {

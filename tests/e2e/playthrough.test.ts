@@ -145,6 +145,15 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     });
   }
 
+  async function dismissConsentPopup(page: any): Promise<void> {
+    if (!(await page.locator("#consent-popup").isVisible())) return;
+    await page.locator("#consent-decline").click({ timeout: 10_000 });
+    await page.locator("#consent-popup").waitFor({
+      state: "hidden",
+      timeout: 10_000,
+    });
+  }
+
   async function runPlaythrough(
     page: any,
     hardDrop: (page: any) => Promise<void>,
@@ -152,6 +161,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     errors: string[],
   ): Promise<void> {
     await assertTitleHasScore(page, false);
+    await dismissConsentPopup(page);
     await page.locator("#btn-start").click({ timeout: 15_000 });
     await page.waitForSelector("#screen-playing:not([hidden])", {
       timeout: 15_000,
@@ -336,6 +346,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           waitUntil: "domcontentloaded",
           timeout: 30_000,
         });
+        await dismissConsentPopup(page);
         await page.locator("#btn-start").click({ timeout: 15_000 });
         await page.waitForSelector("#game-container canvas", {
           timeout: 30_000,

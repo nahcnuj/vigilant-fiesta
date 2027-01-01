@@ -160,12 +160,40 @@ twq('config','ov0j6');
     </div>
 
     </div>
+    <div id="consent-popup" class="consent-popup" role="dialog" aria-modal="true"
+         aria-labelledby="consent-popup-title" aria-describedby="consent-popup-message" hidden>
+      <div class="consent-popup-card">
+        <h2 id="consent-popup-title">アクセス解析・ランキング集計について</h2>
+        <div id="analytics-consent" class="consent-controls" hidden>
+          <p id="consent-popup-message">
+            このサイトでは、アクセス解析および週次ランキング集計のため Google アナリティクスを利用しています。
+            アクセス情報やスコア・プレイ記録のデータ送信に同意しますか？
+          </p>
+          <button type="button" id="consent-popup-toggle" aria-expanded="false" aria-controls="consent-popup-details">詳細</button>
+          <div id="consent-popup-details" class="privacy-details" hidden>
+            <p>
+              このサイトでは、アクセス解析および週次ランキングの集計のため Google アナリティクスを利用しています。
+              Cookie 等を通じて収集したアクセス情報やスコア・プレイ記録は、ランキングの作成に用いられるほか、Google が保有する対象データと関連付けて処理される場合があります。
+              Google によるデータの収集・利用の詳細は
+              <a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener noreferrer">Google のサービスを使用するサイトやアプリから収集した情報の Google による使用</a>
+              をご確認ください。
+              データ収集を終了する場合は
+              <a href="https://tools.google.com/dlpage/gaoptout?hl=ja" target="_blank" rel="noopener noreferrer">Google アナリティクス オプトアウト アドオン</a>
+              をご利用いただけます。
+            </p>
+          </div>
+          <div class="consent-popup-actions">
+            <button type="button" id="consent-accept">同意する</button>
+            <button type="button" id="consent-decline">同意しない</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <footer id="site-footer" class="privacy-note" aria-label="プライバシー情報">
-      <div id="analytics-consent" class="consent-controls">
+      <div class="consent-controls">
         <p id="consent-status" role="status">アクセス解析・ランキング集計のデータ送信には同意が必要です。</p>
         <button type="button" id="privacy-toggle" aria-expanded="false" aria-controls="privacy-details">詳細</button>
-        <button type="button" id="consent-accept">同意する</button>
-        <button type="button" id="consent-decline">同意しない</button>
+        <button type="button" id="consent-settings">同意設定</button>
       </div>
       <div id="privacy-details" class="privacy-details" hidden>
         <p>
@@ -200,6 +228,11 @@ twq('config','ov0j6');
       const decline = document.getElementById('consent-decline');
       const toggle = document.getElementById('privacy-toggle');
       const details = document.getElementById('privacy-details');
+      const popup = document.getElementById('consent-popup');
+      const controls = document.getElementById('analytics-consent');
+      const popupToggle = document.getElementById('consent-popup-toggle');
+      const popupDetails = document.getElementById('consent-popup-details');
+      const settings = document.getElementById('consent-settings');
       let loaded = false;
       let gaScript = null;
 
@@ -244,14 +277,33 @@ twq('config','ov0j6');
         } else if (consent === 'denied') {
           status.textContent = 'アクセス解析・ランキング集計のデータ送信は無効です';
           accept.hidden = false;
+          accept.textContent = '同意する';
           decline.hidden = true;
         } else {
           status.textContent =
             'アクセス解析・ランキング集計のデータ送信には同意が必要です';
           accept.hidden = false;
+          accept.textContent = '同意する';
           decline.hidden = false;
           decline.textContent = '同意しない';
         }
+      }
+      function closePopupDetails() {
+        popupToggle.setAttribute('aria-expanded', 'false');
+        popupToggle.textContent = '詳細';
+        popupDetails.hidden = true;
+      }
+      function openPopup() {
+        closePopupDetails();
+        controls.hidden = false;
+        popup.hidden = false;
+        (accept.hidden ? decline : accept).focus();
+      }
+      function closePopup(returnFocus) {
+        closePopupDetails();
+        controls.hidden = true;
+        popup.hidden = true;
+        if (returnFocus) settings.focus();
       }
       toggle.addEventListener('click', function () {
         const expanded = toggle.getAttribute('aria-expanded') === 'true';
@@ -259,15 +311,27 @@ twq('config','ov0j6');
         toggle.textContent = expanded ? '詳細' : '閉じる';
         details.hidden = expanded;
       });
+      popupToggle.addEventListener('click', function () {
+        const expanded = popupToggle.getAttribute('aria-expanded') === 'true';
+        popupToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        popupToggle.textContent = expanded ? '詳細' : '閉じる';
+        popupDetails.hidden = expanded;
+      });
       function closeDetails() {
         toggle.setAttribute('aria-expanded', 'false');
         toggle.textContent = '詳細';
         details.hidden = true;
       }
+      settings.addEventListener('click', function () {
+        closeDetails();
+        render();
+        openPopup();
+      });
       accept.addEventListener('click', function () {
         writeConsent('granted');
         closeDetails();
         render();
+        closePopup(true);
       });
       decline.addEventListener('click', function () {
         writeConsent('denied');
@@ -279,8 +343,14 @@ twq('config','ov0j6');
         }
         closeDetails();
         render();
+        closePopup(true);
       });
       render();
+      if (readConsent() === null) {
+        openPopup();
+      } else {
+        closePopup();
+      }
     })();
   </script>
 </body>

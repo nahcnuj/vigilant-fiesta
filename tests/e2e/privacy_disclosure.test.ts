@@ -132,6 +132,26 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     return context;
   }
 
+  async function dismissConsentPopup(
+    page: any,
+    choice: "accept" | "decline" = "decline",
+  ): Promise<void> {
+    if (!(await page.locator("#consent-popup").isVisible())) return;
+    await page.locator(`#consent-${choice}`).click({ timeout: 10_000 });
+    await page.locator("#consent-popup").waitFor({
+      state: "hidden",
+      timeout: 10_000,
+    });
+  }
+
+  async function openConsentSettings(page: any): Promise<void> {
+    await page.locator("#consent-settings").click({ timeout: 10_000 });
+    await page.locator("#consent-popup").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    });
+  }
+
   async function expandDisclosure(page: any): Promise<void> {
     if (await page.locator("#privacy-details").isHidden()) {
       await page.locator("#privacy-toggle").click({ timeout: 10_000 });
@@ -389,6 +409,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaInactive(page, gaRequests);
+        await dismissConsentPopup(page, "decline");
 
         const landmark = page.getByRole("contentinfo", {
           name: "プライバシー情報",
@@ -449,7 +470,12 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           await popup.close();
         }
 
+        await openConsentSettings(page);
         await page.locator("#consent-accept").click({ timeout: 10_000 });
+        await page.locator("#consent-popup").waitFor({
+          state: "hidden",
+          timeout: 10_000,
+        });
         await assertGaActive(page, gaRequests);
         await collapseDisclosure(page);
         await assertCompactFooter(page, "title screen after consent");
@@ -482,7 +508,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaInactive(page, gaRequests);
 
-        await page.locator("#consent-decline").click({ timeout: 10_000 });
+        await dismissConsentPopup(page, "decline");
         const status = await page.locator("#consent-status").innerText();
         if (!status.includes("無効")) {
           throw new Error(`declined state must be shown, got: ${status}`);
@@ -496,9 +522,11 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         await page.waitForSelector("#site-title", { timeout: 10_000 });
         await assertGaInactive(page, gaRequests);
 
+        await openConsentSettings(page);
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         await assertGaActive(page, gaRequests);
 
+        await openConsentSettings(page);
         await page.locator("#consent-decline").click({ timeout: 10_000 });
         const revoked = await page.locator("#consent-status").innerText();
         if (!revoked.includes("無効")) {
@@ -518,6 +546,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         ) {
           throw new Error("revoking consent must update GA consent to denied");
         }
+        await openConsentSettings(page);
         await page.locator("#consent-accept").click({ timeout: 10_000 });
         if (
           !(await page.evaluate(
@@ -550,6 +579,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           timeout: 30_000,
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await dismissConsentPopup(page, "decline");
         await assertCompactFooter(page, "title screen");
         await assertFooterVisible(page, "title screen");
         await collapseDisclosure(page);
@@ -598,6 +628,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           timeout: 30_000,
         });
         await page.waitForSelector("#site-title", { timeout: 10_000 });
+        await dismissConsentPopup(page, "decline");
         await assertCompactFooter(
           page,
           "mobile title screen",
@@ -660,6 +691,7 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
             timeout: 30_000,
           });
           await page.waitForSelector("#site-title", { timeout: 10_000 });
+          await dismissConsentPopup(page, "decline");
           await assertCompactFooter(page, `${vp.name} title screen`, maxHeight);
           await assertFooterVisible(page, `${vp.name} title screen`);
           await collapseDisclosure(page);
