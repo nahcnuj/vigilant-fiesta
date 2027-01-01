@@ -75,9 +75,8 @@ function getAppContentWidth(): number {
   const padX = (parseFloat(bodyStyles.paddingLeft) || 0) +
     (parseFloat(bodyStyles.paddingRight) || 0);
   const viewportW = Math.max(240, globalThis.innerWidth - padX);
-  if (!app) return viewportW;
-  const appW = app.clientWidth;
-  return Math.max(240, Math.min(viewportW, appW > 0 ? appW : viewportW));
+  const appW = app?.clientWidth ?? 0;
+  return appW > 0 ? Math.min(viewportW, appW) : viewportW;
 }
 
 function getViewportHeight(): number {
