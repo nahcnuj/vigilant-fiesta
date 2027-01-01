@@ -144,19 +144,29 @@ function fitGameToViewport(): void {
   const heightCap = naturalH > 0 ? availHFromTop / naturalH : 1;
   // Fit to the viewport so the whole game UI scales as one unit.
   const rawScale = Math.min(widthCap, heightCap);
-  // Allow upscale on large/wide screens; allow mild downscale on small screens.
-  const minScale = 0.6;
-  const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
+  // On game over never shrink below 1: downscaling would render the 300x300
+  // ranking ad smaller than its minimum and leave large empty side margins on
+  // phones. The compact narrow-screen result layout fits at 1:1 scale, and
+  // unusually short viewports can scroll instead.
+  const resultShown = screens.playing.classList.contains("result-shown");
+  const minScale = resultShown ? 1 : 0.6;
+  const scaleCap = resultShown ? Math.max(widthCap, 1) : widthCap;
+  const scale = Math.min(Math.max(rawScale, minScale), 3, scaleCap);
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
   content.style.transformOrigin = "top center";
   content.style.transform = `scale(${safeScale})`;
-  // Reserve layout space for the scaled content so the footer doesn't overlap.
-  // Footer is outside #game-content (not scaled), so include it in min height.
+  // Reserve scroll space for the fixed footer only when scaled content would
+  // otherwise sit behind it; adding it unconditionally creates blank scrollable
+  // space below short screens such as the mobile game-over layout.
   const appRect = app.getBoundingClientRect();
   const contentOffsetInApp = rect.top - appRect.top;
+  const scaledContentBottom = baseTop + naturalH * safeScale;
+  const extraFooterSpace = footerH > 0 && scaledContentBottom > vh - footerH
+    ? footerReserve
+    : 0;
   app.style.minHeight = `${
-    Math.ceil(contentOffsetInApp + naturalH * safeScale + footerReserve)
+    Math.ceil(contentOffsetInApp + naturalH * safeScale + extraFooterSpace)
   }px`;
 }
 
@@ -210,6 +220,10 @@ function setResultOverlayVisible(visible: boolean): void {
   resultOverlay.hidden = !visible;
   resultOverlay.classList.toggle("hidden", !visible);
   screens.playing.classList.toggle("result-shown", visible);
+  document.getElementById("screen-stack")?.classList.toggle(
+    "result-shown",
+    visible,
+  );
 }
 
 function updateHud(): void {

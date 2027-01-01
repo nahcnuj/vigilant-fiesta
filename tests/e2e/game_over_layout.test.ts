@@ -214,6 +214,13 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           }
           : null;
       })();
+      const content = document.getElementById("game-content");
+      const transform = content ? getComputedStyle(content).transform : "none";
+      out.contentScale = transform && transform !== "none"
+        ? Number(transform.match(/matrix\(([^,]+)/)?.[1] ?? 1)
+        : 1;
+      out.bodyScrollHeight = document.body.scrollHeight;
+      out.viewportWidth = window.innerWidth;
       return out;
     });
     if (!state) throw new Error(`missing result layout elements on ${label}`);
@@ -235,15 +242,25 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `${state.ins.offsetWidth}x${state.ins.offsetHeight}`,
       );
     }
-    // On desktop there is enough room for the ad to render at full 300x300
-    // visual size (not just layout size scaled down by the viewport fitter).
-    if (
-      label.startsWith("desktop") &&
-      (state["ad-result"].width < 300 || state["ad-result"].height < 300)
-    ) {
+    // The ad must render at full 300x300 CSS px on every screen, not just have
+    // a 300x300 layout box that the viewport fitter shrinks below minimum size.
+    if (state["ad-result"].width < 300 || state["ad-result"].height < 300) {
       throw new Error(
         `${label}: ranking ad must render at least 300x300 CSS px, got ` +
           `${state["ad-result"].width}x${state["ad-result"].height}`,
+      );
+    }
+    if (state.contentScale < 1) {
+      throw new Error(
+        `${label}: game over UI must not be downscaled, got scale=${state.contentScale}`,
+      );
+    }
+    if (
+      state.card.width < Math.min(300, state.viewportWidth - 40)
+    ) {
+      throw new Error(
+        `${label}: result card must use the available width, got ` +
+          `${state.card.width} in ${state.viewportWidth}`,
       );
     }
     if (!contains(state["ranking-ad-overlay"], state["ad-result"])) {
@@ -301,6 +318,16 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `viewport=${state.viewportHeight})`,
       );
     }
+    if (
+      label.startsWith("mobile") &&
+      state.bodyScrollHeight > state.viewportHeight + 40
+    ) {
+      throw new Error(
+        `${label}: game over must not leave blank scrollable space ` +
+          `(body scrollHeight=${state.bodyScrollHeight}, ` +
+          `viewport=${state.viewportHeight})`,
+      );
+    }
   }
 
   Deno.test({
@@ -349,6 +376,44 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         });
         await reachGameOver(page);
         await assertGameOverLayout(page, "mobile 390x844");
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name:
+      "game over layout: full-width readable result at reported phone size (360x840)",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4190, async (ORIGIN, browser) => {
+        const context = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 360, height: 840 },
+        });
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await reachGameOver(page);
+        await assertGameOverLayout(page, "mobile 360x840");
+        await page.locator("#ranking-ad-close").click({ timeout: 5_000 });
+        await page.locator("#ranking-ad-overlay").waitFor({
+          state: "hidden",
+          timeout: 5_000,
+        });
+        await page.locator("#btn-retry").waitFor({
+          state: "visible",
+          timeout: 5_000,
+        });
+        await page.locator("#btn-retry").click({ timeout: 5_000 });
+        await page.locator("#game-container canvas").waitFor({
+          state: "visible",
+          timeout: 5_000,
+        });
         await context.close();
       });
     },
