@@ -52,7 +52,22 @@ body {
 
 .screen.hidden,
 .screen[hidden] {
-  display: none !important;
+  /* Keep hidden screens in layout flow to avoid layout shift; visibility hides
+     them while the stack keeps the largest screen height. */
+  display: block !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Stack title/playing screens so switching does not shift layout. */
+#screen-stack {
+  display: grid;
+  align-items: start;
+  width: 100%;
+}
+#screen-stack > .screen {
+  grid-area: 1 / 1;
+  width: 100%;
 }
 
 .blurb {
@@ -86,7 +101,8 @@ button:disabled {
 }
 
 #screen-playing {
-  padding: 0;
+  /* Match .screen top padding so switching screens doesn't shift content. */
+  padding: 0.5rem 0 0;
   text-align: left;
   position: relative;
   /* 盤の下に余白を確保 */
@@ -124,6 +140,9 @@ button:disabled {
   border-radius: 8px;
   overflow: hidden;
   line-height: 0;
+  /* Reserve board space before the canvas is attached to avoid layout shift. */
+  aspect-ratio: 4 / 5;
+  width: min(100%, 320px);
 }
 
 #game-container canvas {
@@ -388,10 +407,8 @@ button:disabled {
   display: none !important;
 }
 
-#screen-title.hidden #ad-title,
-#screen-title[hidden] #ad-title {
-  display: none !important;
-}
+/* #ad-title stays in flow when title screen is hidden to avoid layout shift;
+   the title screen itself is visibility:hidden so the ad is not visible. */
 
 #ad-title {
   margin-top: 1.25rem;
