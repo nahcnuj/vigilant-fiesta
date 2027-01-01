@@ -28,7 +28,7 @@ jobs:
       - name: Type check
         run: deno check src/ scripts/
       - name: Unit + integration tests with coverage
-        run: deno test --allow-read --allow-net --coverage=cov src/ scripts/ tests/integration/
+        run: deno task test:coverage
       - name: Generate coverage report
         env:
           NO_COLOR: "1"
