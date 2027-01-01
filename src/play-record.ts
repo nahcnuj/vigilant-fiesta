@@ -280,7 +280,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
   }
   if (clearCount > MAX_CLEAR_COUNT) reasons.push("clear_count_implausible");
   if (ticks > MAX_TICKS) reasons.push("ticks_implausible");
-  if (Math.abs(clearSum - score) > 0.01) reasons.push("score_sum_mismatch");
+  if (Math.abs(clearSum - score) > 1e-9) reasons.push("score_sum_mismatch");
   if (clearCount === 0 && (score !== 0 || clearSum !== 0 || maxClear !== 0)) {
     reasons.push("score_without_clears");
   }
@@ -341,8 +341,8 @@ export function validatePlayLog(
   const base = validatePlayRecord(candidate);
   const reasons = [...base.reasons];
 
-  const reportedScore = reported.score;
-  if (Math.abs(decoded.clearSum - reportedScore) > 0.01) {
+  const reportedScore = Math.round(reported.score * 1e6) / 1e6;
+  if (Math.abs(decoded.clearSum - reportedScore) > 1e-9) {
     if (!reasons.includes("score_sum_mismatch")) reasons.push("score_sum_mismatch");
   }
   if (reported.level !== undefined && decoded.level !== Math.trunc(reported.level)) {
