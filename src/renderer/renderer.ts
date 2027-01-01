@@ -66,6 +66,8 @@ export class Renderer {
   private popupTexts: EffectTextNode[] = [];
   private effects: EffectsState = createEffects();
   private fxTicker: TickerFn;
+  private lastBoard: RenderBoard | null = null;
+  private lastActive: { x: number; y: number; block: Block }[] = [];
 
   constructor(private width: number, private height: number) {
     this.cellSize = canvasCellSize(this.width, this.height);
@@ -250,12 +252,45 @@ export class Renderer {
 
   /**
    * Capture the current board view as a PNG data URL (result thumbnail).
+   * Renders at a higher internal resolution when `maxWidth` exceeds the
+   * current canvas width so the exported image stays crisp (e.g. 640x800).
    * Returns null if the canvas is unavailable or tainted.
    */
   snapshotDataURL(maxWidth = 160): string | null {
-    this.app.renderer.render(this.app.stage);
+    const srcView = this.app.view as HTMLCanvasElement;
+    if (!srcView || srcView.width < 1) return null;
+
+    const targetCell = Math.max(1, Math.floor(maxWidth / this.width));
+    const prevCell = this.cellSize;
+    const needsUpscale = targetCell > prevCell;
+    const board = this.lastBoard;
+    const active = this.lastActive;
+
+    if (needsUpscale) {
+      this.cellSize = targetCell;
+      this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
+      this.drawGuides();
+      if (board) {
+        // Render with sizes matching the upscale cell size.
+        this.render(board, active);
+      } else {
+        this.app.renderer.render(this.app.stage);
+      }
+    } else {
+      this.app.renderer.render(this.app.stage);
+    }
+
     const src = this.app.view as HTMLCanvasElement;
-    if (!src || src.width < 1) return null;
+    if (!src || src.width < 1) {
+      if (needsUpscale) {
+        this.cellSize = prevCell;
+        this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
+        this.drawGuides();
+        if (board) this.render(board, active);
+      }
+      return null;
+    }
+
     const scale = Math.min(1, maxWidth / src.width);
     const w = Math.max(1, Math.round(src.width * scale));
     const h = Math.max(1, Math.round(src.height * scale));
@@ -263,20 +298,42 @@ export class Renderer {
     tmp.width = w;
     tmp.height = h;
     const ctx = tmp.getContext("2d");
-    if (!ctx) return null;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(src, 0, 0, w, h);
-    try {
-      return tmp.toDataURL("image/png");
-    } catch {
+    if (!ctx) {
+      if (needsUpscale) {
+        this.cellSize = prevCell;
+        this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
+        this.drawGuides();
+        if (board) this.render(board, active);
+      }
       return null;
     }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, 0, 0, w, h);
+
+    let dataUrl: string | null = null;
+    try {
+      dataUrl = tmp.toDataURL("image/png");
+    } catch {
+      dataUrl = null;
+    }
+
+    if (needsUpscale) {
+      this.cellSize = prevCell;
+      this.app.renderer.resize(this.cellSize * this.width, this.cellSize * this.height);
+      this.drawGuides();
+      if (board) this.render(board, active);
+      else this.app.renderer.render(this.app.stage);
+    }
+
+    return dataUrl;
   }
 
   render(
     board: RenderBoard,
     active: { x: number; y: number; block: Block }[] = [],
   ) {
+    this.lastBoard = board;
+    this.lastActive = active;
     this.graphics.clear();
     const fontSize = Math.max(12, Math.floor(this.cellSize * 0.45));
     const grid = board.getGrid();

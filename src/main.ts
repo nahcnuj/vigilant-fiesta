@@ -467,11 +467,16 @@ function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; 
     highscoreListEl.append(makeItem(entry, i + 1, i === selfIndex));
   });
 
-  // Show self and the person below self. If self is within top 5, show self below ad overlay (priority).
+  // Show self (highlighted) and one person below self.
+  // The self row is also placed below the ad overlay so it remains visible when
+  // the top-5 area is covered by the ad (priority when self is within top 5).
   if (highlight && highscoreSelfEl) {
     if (selfIndex >= 0) {
+      // Always show self below the ad (visible even when overlay covers top 5).
       highscoreSelfEl.append(makeItem(sorted[selfIndex], selfIndex + 1, true));
       const below = selfIndex + 1;
+      // Show the person below self (up to 1). Shown even if also in top 5 so it
+      // remains visible when the ad overlay covers the top list.
       if (below < sorted.length) {
         highscoreSelfEl.append(makeItem(sorted[below], below + 1, false));
       }
