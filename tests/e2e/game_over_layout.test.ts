@@ -207,6 +207,27 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       out.boardSrc = board?.getAttribute("src")?.length ?? 0;
       out.boardNaturalWidth = board?.naturalWidth ?? 0;
       out.boardNaturalHeight = board?.naturalHeight ?? 0;
+      // A non-empty data URL is not enough: the upscaled snapshot must actually
+      // contain the final board's colored blocks, not a blank cleared canvas.
+      out.boardContentPixels = (() => {
+        if (!board || !board.complete || board.naturalWidth < 1) return 0;
+        const c = document.createElement("canvas");
+        c.width = Math.min(board.naturalWidth, 160);
+        c.height = Math.min(board.naturalHeight, 200);
+        const ctx = c.getContext("2d");
+        if (!ctx) return 0;
+        ctx.drawImage(board, 0, 0, c.width, c.height);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let count = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          // Blocks are vivid blue/red; board background (#1a222c) and a blank
+          // cleared canvas (black) are both near-neutral.
+          const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+          if (d[i + 3] > 0 && saturation > 40) count++;
+        }
+        return count;
+      })();
       out.overlayScroll = (() => {
         const el = document.getElementById("ranking-ad-overlay");
         return el
@@ -359,6 +380,12 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       state.boardNaturalHeight === 0 || state["result-board"].width < 1
     ) {
       throw new Error(`${label}: final board thumbnail is not rendered`);
+    }
+    if (state.boardContentPixels < 100) {
+      throw new Error(
+        `${label}: final board thumbnail is blank ` +
+          `(content pixels=${state.boardContentPixels})`,
+      );
     }
     if (
       state["ad-result"].bottom > state.viewportHeight + 1 ||

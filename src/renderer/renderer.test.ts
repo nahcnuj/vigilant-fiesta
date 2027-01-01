@@ -56,3 +56,37 @@ Deno.test("Renderer owns a self-driven effect layer wired to clear events", asyn
   assert(/disposeChildren\(this\.fxGhostLabels\)/.test(text));
   assert(/disposeChildren\(this\.fxPopups\)/.test(text));
 });
+
+Deno.test("snapshotDataURL flushes the upscaled PIXI stage before reading pixels", async () => {
+  const text = await Deno.readTextFile(
+    new URL("./renderer.ts", import.meta.url),
+  );
+  const body = text.match(
+    /snapshotDataURL\(maxWidth = \d+\): string \| null \{([\s\S]*?)\n  \}/,
+  )?.[1];
+  assert(body, "snapshotDataURL body not found");
+  const drawImageIndex = body.indexOf("ctx.drawImage(src");
+  const resizeIndex = body.indexOf("this.app.renderer.resize(");
+  assert(drawImageIndex > 0, "drawImage missing");
+  assert(
+    resizeIndex > 0 && resizeIndex < drawImageIndex,
+    "upscale resize missing",
+  );
+  const drawStage = body.match(
+    /const drawStage = \(\) => \{([\s\S]*?)\n    \};/,
+  )?.[1];
+  assert(drawStage, "drawStage helper missing");
+  const renderBoardIndex = drawStage.indexOf("this.render(board, active)");
+  const flushStageIndex = drawStage.indexOf(
+    "this.app.renderer.render(this.app.stage)",
+  );
+  assert(renderBoardIndex >= 0, "upscaled board must be drawn before capture");
+  assert(
+    flushStageIndex > renderBoardIndex,
+    "resized stage must be flushed after drawing the board",
+  );
+  assert(
+    body.slice(resizeIndex, drawImageIndex).includes("drawStage()"),
+    "upscaled stage must be flushed before capture",
+  );
+});
