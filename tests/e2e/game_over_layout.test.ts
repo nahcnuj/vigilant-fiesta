@@ -235,6 +235,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `${state.ins.offsetWidth}x${state.ins.offsetHeight}`,
       );
     }
+    // On desktop there is enough room for the ad to render at full 300x300
+    // visual size (not just layout size scaled down by the viewport fitter).
+    if (
+      label.startsWith("desktop") &&
+      (state["ad-result"].width < 300 || state["ad-result"].height < 300)
+    ) {
+      throw new Error(
+        `${label}: ranking ad must render at least 300x300 CSS px, got ` +
+          `${state["ad-result"].width}x${state["ad-result"].height}`,
+      );
+    }
     if (!contains(state["ranking-ad-overlay"], state["ad-result"])) {
       throw new Error(`${label}: ranking ad is clipped by its overlay`);
     }
