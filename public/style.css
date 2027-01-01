@@ -101,7 +101,8 @@ button:disabled {
 }
 
 #screen-playing {
-  padding: 0;
+  /* Match .screen top padding so switching screens doesn't shift content. */
+  padding: 0.5rem 0 0;
   text-align: left;
   position: relative;
   /* 盤の下に余白を確保 */
@@ -139,6 +140,9 @@ button:disabled {
   border-radius: 8px;
   overflow: hidden;
   line-height: 0;
+  /* Reserve board space before the canvas is attached to avoid layout shift. */
+  aspect-ratio: 4 / 5;
+  width: min(100%, 320px);
 }
 
 #game-container canvas {

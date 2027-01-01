@@ -462,7 +462,8 @@ btnRetry.addEventListener("click", () => {
 });
 
 ensureRenderer();
-scheduleFitBoard();
+fitGameToViewport();
+paint();
 showScreen("title");
 initControlsCarousel();
 setResultOverlayVisible(false);
