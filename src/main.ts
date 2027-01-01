@@ -32,6 +32,7 @@ import { getWeekWindowContaining } from "../scripts/fetch-ranking.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
 import { Rational } from "./rational.ts";
+import { Quadratic } from "./quadratic.ts";
 import { type Block, num, op } from "./piece.ts";
 import { advanceDrop, dropIntervalMs } from "./loop.ts";
 
@@ -213,7 +214,7 @@ function setResultOverlayVisible(visible: boolean): void {
 
 function updateHud(): void {
   if (!game) return;
-  scoreEl.textContent = `Score: ${game.scoreRational.toFractionString()}`;
+  scoreEl.textContent = `Score: ${game.scoreQuadratic.toFractionString()}`;
   levelEl.textContent = `Level: ${game.level}`;
   const preview = nextPreview(game.next);
   nextPivotEl.textContent = preview.pivot.label;
@@ -299,7 +300,7 @@ async function startPlay(): Promise<void> {
           audio.playSe("clear");
           renderer?.triggerClearEffect(
             ev.cells,
-            ev.scoreRational,
+            ev.scoreQuadratic,
             prefersReducedMotion(),
           );
           popScoreHud();
@@ -547,8 +548,8 @@ function endPlay(): void {
   if (playEnded) return;
   playEnded = true;
   audio.stopBgm();
-  const finalScore = game?.score ?? 0;
-  const finalRational = game?.scoreRational ?? Rational.zero();
+  const finalScoreValue = game?.scoreQuadratic ?? Quadratic.zero();
+  const finalScore = finalScoreValue.toNumber();
   // Hide any lingering guide overlay.
   const guideEl = document.getElementById("guide-overlay");
   if (guideEl) {
@@ -587,23 +588,35 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  const fraction = finalRational.toFractionString();
-  const decimal = finalRational.toDecimalFixed();
+  const exact = finalScoreValue.toFractionString();
+  const decimal = finalScoreValue.toDecimalFixed();
   resultScoreEl.replaceChildren();
   resultScoreEl.append("Score: ");
-  if (finalRational.isInteger()) {
-    const main = document.createElement("span");
-    main.className = "score-main";
-    main.textContent = fraction;
-    resultScoreEl.append(main);
+  if (finalScoreValue.b.isZero()) {
+    // Rational score: keep the exact fraction as primary, decimal as secondary.
+    if (finalScoreValue.a.isInteger()) {
+      const main = document.createElement("span");
+      main.className = "score-main";
+      main.textContent = finalScoreValue.a.toFractionString();
+      resultScoreEl.append(main);
+    } else {
+      const main = document.createElement("span");
+      main.className = "score-main score-fraction-main";
+      main.textContent = exact;
+      const sub = document.createElement("span");
+      sub.className = "score-decimal-sub";
+      sub.textContent = ` (${decimal})`;
+      resultScoreEl.append(main, sub);
+    }
   } else {
-    // Fraction primary, decimal secondary (no KaTeX).
+    // Diagonal bonus: result is irrational, so show the real approximation
+    // as the primary number and the exact Q(sqrt(2)) value alongside it.
     const main = document.createElement("span");
     main.className = "score-main score-fraction-main";
-    main.textContent = fraction;
+    main.textContent = finalScoreValue.toDecimalFixed(2);
     const sub = document.createElement("span");
     sub.className = "score-decimal-sub";
-    sub.textContent = ` (${decimal})`;
+    sub.textContent = ` (${exact})`;
     resultScoreEl.append(main, sub);
   }
 

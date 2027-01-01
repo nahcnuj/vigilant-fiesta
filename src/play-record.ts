@@ -103,12 +103,8 @@ export interface PlayLogSummary {
 
 function toNum(n: number): number {
   if (!Number.isFinite(n)) return 0;
-  // Scores can include one decimal place from division (trunc to 0.1).
-  return Math.round(n * 10) / 10;
-}
-
-function isTenthPrecision(n: number): boolean {
-  return Math.abs(Math.round(n * 10) - n * 10) < 1e-9;
+  // Keep a stable decimal precision (supports fractions and sqrt(2) bonuses).
+  return Math.round(n * 1e6) / 1e6;
 }
 
 /** Canonical string used for checksum. Keep stable within a format version. */
@@ -179,8 +175,8 @@ export function decodePlayLog(log: string): PlayLogSummary | null {
     version: Math.trunc(v),
     level: Math.trunc(level),
     clearCount: Math.trunc(clearCount),
-    clearSum: Math.round(clearSum * 10) / 10,
-    maxClear: Math.round(maxClear * 10) / 10,
+    clearSum: Math.round(clearSum * 1e6) / 1e6,
+    maxClear: Math.round(maxClear * 1e6) / 1e6,
     ticks: Math.trunc(ticks),
     startedAtMs: Math.trunc(startedAtMs),
     checksum,
@@ -270,8 +266,9 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
     return { valid: false, reasons, expectedChecksum };
   }
 
-  if (!isTenthPrecision(score) || !isTenthPrecision(clearSum) || !isTenthPrecision(maxClear)) {
-    reasons.push("not_tenth_precision");
+  // Diagonal clears produce sqrt(2)-scaled scores; allow decimal values.
+  if (!Number.isFinite(score) || !Number.isFinite(clearSum) || !Number.isFinite(maxClear)) {
+    reasons.push("score_not_finite");
   }
   if (!Number.isInteger(level) || !Number.isInteger(clearCount) || !Number.isInteger(ticks)) {
     reasons.push("not_integer");
@@ -283,7 +280,7 @@ export function validatePlayRecord(record: RawPlayRecord): PlayRecordValidation 
   }
   if (clearCount > MAX_CLEAR_COUNT) reasons.push("clear_count_implausible");
   if (ticks > MAX_TICKS) reasons.push("ticks_implausible");
-  if (Math.abs(clearSum - score) > 1e-9) reasons.push("score_sum_mismatch");
+  if (Math.abs(clearSum - score) > 0.01) reasons.push("score_sum_mismatch");
   if (clearCount === 0 && (score !== 0 || clearSum !== 0 || maxClear !== 0)) {
     reasons.push("score_without_clears");
   }
@@ -344,8 +341,8 @@ export function validatePlayLog(
   const base = validatePlayRecord(candidate);
   const reasons = [...base.reasons];
 
-  const reportedScore = Math.round(reported.score * 10) / 10;
-  if (Math.abs(decoded.clearSum - reportedScore) > 1e-9) {
+  const reportedScore = reported.score;
+  if (Math.abs(decoded.clearSum - reportedScore) > 0.01) {
     if (!reasons.includes("score_sum_mismatch")) reasons.push("score_sum_mismatch");
   }
   if (reported.level !== undefined && decoded.level !== Math.trunc(reported.level)) {
@@ -611,7 +608,7 @@ export function addHighScore(
   const scores = loadHighScores(storage);
   scores.push({
     name: normalizePlayerName(entry.name),
-    score: Math.round(entry.score * 10) / 10,
+    score: Math.round(entry.score * 1e6) / 1e6,
     at: Math.trunc(entry.at),
     ...(entry.id && isUuidV7Like(entry.id) ? { id: entry.id } : {}),
   });

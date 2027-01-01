@@ -52,8 +52,9 @@ Deno.test("totalRationalScore は浮動小数点誤差なく厳密に合計す�
     ]);
   }
   const m = findFormulas(board);
-  assertEquals(totalRationalScore(m), rational(1));
-  assertEquals(totalRationalScore(m).toFractionString(), "1");
+  // 3 horizontal (1/3 each) + 1 down-right (1/3) + 1 down-left (3/1) = 13/3
+  assertEquals(totalRationalScore(m), rational(13, 3));
+  assertEquals(totalRationalScore(m).toFractionString(), "13/3");
   assertEquals(totalRationalScore([]), rational(0));
 });
 

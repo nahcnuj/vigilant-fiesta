@@ -4,7 +4,7 @@
  * a shockwave ring expands, and an exact signed score delta floats upward.
  */
 import type { Block } from "../piece.ts";
-import type { Rational } from "../rational.ts";
+import type { Quadratic } from "../quadratic.ts";
 import { hslToRgbInt } from "./fill.ts";
 import { blockHue, blockLabel } from "./layout.ts";
 
@@ -77,8 +77,8 @@ export type SpawnOptions = {
   rng?: () => number;
 };
 
-/** Exact signed score delta for the popup (e.g. "+42", "−1/3", "0"). */
-export function formatScoreDelta(delta: Rational): string {
+/** Exact signed score delta for the popup (e.g. "+42", "−1/3", "+√2", "+3+2√2"). */
+export function formatScoreDelta(delta: Quadratic): string {
   if (delta.isZero()) return "0";
   const s = delta.toFractionString();
   return delta.isNegative() ? `−${s.slice(1)}` : `+${s}`;
@@ -154,7 +154,7 @@ export function popupRise(t: number): number {
 export function spawnClearEffects(
   state: EffectsState,
   cells: ClearedCell[],
-  delta: Rational,
+  delta: Quadratic,
   cellSize: number,
   options: SpawnOptions = {},
 ): EffectsState {

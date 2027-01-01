@@ -1,7 +1,9 @@
 ﻿import { assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Board } from "./board.ts";
 import { num, op } from "./piece.ts";
-import { findFormulas, totalFormulaScore, isPermanentlyUnclearable } from "./formula.ts";
+import { findFormulas, totalFormulaScore, totalQuadraticScore, isPermanentlyUnclearable } from "./formula.ts";
+import { Quadratic } from "./quadratic.ts";
+import { rational } from "./rational.ts";
 
 Deno.test("横方向の 数字 演算子 数字 を検出して評価する", () => {
   const board = new Board(5, 3);
@@ -129,3 +131,63 @@ Deno.test("bottom-row single operator with empty sides is erasable", () => {
   ]);
   assertEquals(isPermanentlyUnclearable(board, 3, 9), false);
 });
+
+Deno.test("斜め(右下がり)の数式を検出する", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 0, block: num(1) },
+    { x: 1, y: 1, block: op("+") },
+    { x: 2, y: 2, block: num(3) },
+  ]);
+  const m = findFormulas(board);
+  assertEquals(m.length, 1);
+  assertEquals(m[0].diagonal, true);
+  assertEquals(m[0].rational, rational(4));
+  assertEquals(m[0].result, 4 * Math.SQRT2);
+});
+
+Deno.test("斜め(右上がり)の数式を検出する", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 2, block: num(2) },
+    { x: 1, y: 1, block: op("*") },
+    { x: 2, y: 0, block: num(4) },
+  ]);
+  const m = findFormulas(board);
+  assertEquals(m.length, 1);
+  assertEquals(m[0].diagonal, true);
+  assertEquals(m[0].result, 8 * Math.SQRT2);
+});
+
+Deno.test("斜めスコアはQ(sqrt(2))でsqrt2係数に加算される", () => {
+  const board = new Board(5, 5);
+  board.placeBlocks([
+    { x: 0, y: 0, block: num(1) },
+    { x: 1, y: 1, block: op("+") },
+    { x: 2, y: 2, block: num(3) },
+  ]);
+  const total = totalQuadraticScore(findFormulas(board));
+  assertEquals(total.a, rational(0));
+  assertEquals(total.b, rational(4));
+  assertEquals(total.toNumber(), 4 * Math.SQRT2);
+});
+
+Deno.test("縦横と斜めの合算は a+b*sqrt(2) で保持される", () => {
+  const board = new Board(6, 6);
+  // horizontal: 1+2 = 3
+  board.placeBlocks([
+    { x: 0, y: 5, block: num(1) },
+    { x: 1, y: 5, block: op("+") },
+    { x: 2, y: 5, block: num(2) },
+  ]);
+  // diagonal: 3*3 = 9 -> 9*sqrt2
+  board.placeBlocks([
+    { x: 0, y: 0, block: num(3) },
+    { x: 1, y: 1, block: op("*") },
+    { x: 2, y: 2, block: num(3) },
+  ]);
+  const total = totalQuadraticScore(findFormulas(board));
+  assertEquals(total.a, rational(3));
+  assertEquals(total.b, rational(9));
+});
+

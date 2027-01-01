@@ -3,6 +3,7 @@ import {
   assertEquals,
 } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { Rational } from "../rational.ts";
+import { Quadratic } from "../quadratic.ts";
 import { num, op } from "../piece.ts";
 import {
   advanceEffects,
@@ -83,7 +84,7 @@ const cells = [
   { x: 2, y: 9, block: num(3) },
 ];
 
-function spawned(delta: Rational): EffectsState {
+function spawned(delta: Quadratic): EffectsState {
   let i = 0;
   return spawnClearEffects(createEffects(), cells, delta, 40, {
     boardWidth: 320,
@@ -99,7 +100,7 @@ Deno.test("drawEffects draws ghosts, ring, particles and popup text", () => {
   const pools = makePools();
   drawEffects(
     g,
-    spawned(Rational.of(4)),
+    spawned(Quadratic.fromRational(Rational.of(4))),
     pools.ghostTexts,
     pools.popupTexts,
     pools.createGhost,
@@ -122,7 +123,7 @@ Deno.test("drawEffects uses negative popup color for negative score delta", () =
   const pools = makePools();
   drawEffects(
     g,
-    spawned(Rational.of(-2)),
+    spawned(Quadratic.fromRational(Rational.of(-2))),
     pools.ghostTexts,
     pools.popupTexts,
     pools.createGhost,
@@ -137,7 +138,7 @@ Deno.test("drawEffects reuses text pools and hides unused nodes", () => {
   const pools = makePools();
   drawEffects(
     g,
-    spawned(Rational.of(4)),
+    spawned(Quadratic.fromRational(Rational.of(4))),
     pools.ghostTexts,
     pools.popupTexts,
     pools.createGhost,
@@ -163,7 +164,7 @@ Deno.test("drawEffects reuses text pools and hides unused nodes", () => {
 Deno.test("drawEffects leaves no ghost or popup behind after effects expire", () => {
   const g = new StubGraphics();
   const pools = makePools();
-  let state = spawned(Rational.of(4));
+  let state = spawned(Quadratic.fromRational(Rational.of(4)));
   drawEffects(
     g,
     state,

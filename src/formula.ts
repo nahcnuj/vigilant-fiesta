@@ -1,13 +1,16 @@
 import type { Block, Digit, Operator } from "./piece.ts";
 import type { Board } from "./board.ts";
 import { Rational, rational } from "./rational.ts";
+import { Quadratic } from "./quadratic.ts";
 
 export interface FormulaMatch {
   cells: { x: number; y: number }[];
-  /** Numeric approximation of the result (for existing consumers). */
+  /** Numeric approximation of the score contribution (diagonal applies sqrt(2)). */
   result: number;
-  /** Exact rational result (division is not rounded to floating point). */
+  /** Exact rational value of the formula (before diagonal bonus). */
   rational: Rational;
+  /** True when the formula lies on a diagonal (score contribution is rational * sqrt(2)). */
+  diagonal: boolean;
 }
 
 function evalOp(a: Digit, op: Operator, b: Digit): Rational {
@@ -36,37 +39,51 @@ function isOp(c: Block | null): c is { kind: "op"; value: Operator } {
 
 type CellAt = (x: number, y: number) => Block | null;
 
-/** Scan one axis of triples: digit · op · digit. */
-function scanAxis(
-  matches: FormulaMatch[],
-  cellAt: CellAt,
-  outerMax: number,
-  innerMax: number,
-  cellsFor: (
-    outer: number,
-    inner: number,
-  ) => [
-    { x: number; y: number },
-    { x: number; y: number },
-    { x: number; y: number },
-  ],
+type Coord = { x: number; y: number };
+type Triple = [Coord, Coord, Coord];
+
+/** Enumerate every digit·op·digit candidate along the 4 forward axes. */
+function forEachTriple(
+  w: number,
+  h: number,
+  visit: (cells: Triple, diagonal: boolean) => void,
 ): void {
-  for (let outer = 0; outer < outerMax; outer++) {
-    for (let inner = 0; inner + 2 < innerMax; inner++) {
-      const [c0, c1, c2] = cellsFor(outer, inner);
-      const a = cellAt(c0.x, c0.y);
-      const o = cellAt(c1.x, c1.y);
-      const b = cellAt(c2.x, c2.y);
-      if (isNum(a) && isOp(o) && isNum(b)) {
-        const result = evalOp(a.value, o.value, b.value);
-        if (result.isFinite()) {
-          matches.push({
-            cells: [c0, c1, c2],
-            result: result.toNumber(),
-            rational: result,
-          });
-        }
-      }
+  // Horizontal (→)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x + 2 < w; x++) {
+      visit([{ x, y }, { x: x + 1, y }, { x: x + 2, y }], false);
+    }
+  }
+  // Vertical (↓)
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y + 2 < h; y++) {
+      visit([{ x, y }, { x, y: y + 1 }, { x, y: y + 2 }], false);
+    }
+  }
+  // Diagonal down-right (↘): each line has constant x - y = k.
+  for (let k = -(h - 3); k <= w - 3; k++) {
+    const x0 = Math.max(0, k);
+    const y0 = x0 - k;
+    const len = Math.min(w - x0, h - y0);
+    for (let i = 0; i + 2 < len; i++) {
+      visit([
+        { x: x0 + i, y: y0 + i },
+        { x: x0 + i + 1, y: y0 + i + 1 },
+        { x: x0 + i + 2, y: y0 + i + 2 },
+      ], true);
+    }
+  }
+  // Diagonal down-left (↙): each line has constant x + y = s.
+  for (let s = 2; s <= (w - 1) + (h - 1) - 2; s++) {
+    const x0 = Math.min(w - 1, s);
+    const y0 = s - x0;
+    const len = Math.min(x0 + 1, h - y0);
+    for (let i = 0; i + 2 < len; i++) {
+      visit([
+        { x: x0 - i, y: y0 + i },
+        { x: x0 - i - 1, y: y0 + i + 1 },
+        { x: x0 - i - 2, y: y0 + i + 2 },
+      ], true);
     }
   }
 }
@@ -74,23 +91,28 @@ function scanAxis(
 export function findFormulas(board: Board): FormulaMatch[] {
   const matches: FormulaMatch[] = [];
   const grid = board.getGrid();
-  const h = board.height;
-  const w = board.width;
   const cellAt: CellAt = (x, y) => grid[y][x];
 
-  // Horizontal: outer = row y, inner = column x
-  scanAxis(matches, cellAt, h, w, (y, x) => [
-    { x, y },
-    { x: x + 1, y },
-    { x: x + 2, y },
-  ]);
-
-  // Vertical: outer = column x, inner = row y
-  scanAxis(matches, cellAt, w, h, (x, y) => [
-    { x, y },
-    { x, y: y + 1 },
-    { x, y: y + 2 },
-  ]);
+  forEachTriple(board.width, board.height, (cells, diagonal) => {
+    const [c0, c1, c2] = cells;
+    const a = cellAt(c0.x, c0.y);
+    const o = cellAt(c1.x, c1.y);
+    const b = cellAt(c2.x, c2.y);
+    if (isNum(a) && isOp(o) && isNum(b)) {
+      const result = evalOp(a.value, o.value, b.value);
+      if (result.isFinite()) {
+        const contribution = diagonal
+          ? result.toNumber() * Math.SQRT2
+          : result.toNumber();
+        matches.push({
+          cells,
+          result: contribution,
+          rational: result,
+          diagonal,
+        });
+      }
+    }
+  });
 
   return matches;
 }
@@ -98,34 +120,22 @@ export function findFormulas(board: Board): FormulaMatch[] {
 export function hasDivisionByZero(board: Board): boolean {
   const grid = board.getGrid();
   const cellAt: CellAt = (x, y) => grid[y][x];
-  const isNum = (c: Block | null): c is { kind: "num"; value: Digit } =>
-    c !== null && c.kind === "num";
-  const isOp = (c: Block | null): c is { kind: "op"; value: Operator } =>
-    c !== null && c.kind === "op";
 
-  for (let y = 0; y < board.height; y++) {
-    for (let x = 0; x + 2 < board.width; x++) {
-      const a = cellAt(x, y);
-      const o = cellAt(x + 1, y);
-      const b = cellAt(x + 2, y);
-      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
-        return true;
-      }
+  let found = false;
+  forEachTriple(board.width, board.height, (cells) => {
+    if (found) return;
+    const [c0, c1, c2] = cells;
+    const a = cellAt(c0.x, c0.y);
+    const o = cellAt(c1.x, c1.y);
+    const b = cellAt(c2.x, c2.y);
+    if (
+      isNum(a) && isOp(o) && isNum(b) &&
+      o.value === "/" && b.value === 0
+    ) {
+      found = true;
     }
-  }
-
-  for (let x = 0; x < board.width; x++) {
-    for (let y = 0; y + 2 < board.height; y++) {
-      const a = cellAt(x, y);
-      const o = cellAt(x, y + 1);
-      const b = cellAt(x, y + 2);
-      if (isNum(a) && isOp(o) && isNum(b) && o.value === "/" && b.value === 0) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  });
+  return found;
 }
 
 export function totalFormulaScore(matches: FormulaMatch[]): number {
@@ -135,6 +145,18 @@ export function totalFormulaScore(matches: FormulaMatch[]): number {
 /** Exact rational sum of matched formulas, without floating-point rounding. */
 export function totalRationalScore(matches: FormulaMatch[]): Rational {
   return matches.reduce((s, m) => s.add(m.rational), Rational.zero());
+}
+
+/**
+ * Exact score contribution in Q(sqrt(2)).
+ * Orthogonal formulas contribute their rational value; diagonal formulas
+ * contribute rational * sqrt(2).
+ */
+export function totalQuadraticScore(matches: FormulaMatch[]): Quadratic {
+  return matches.reduce((s, m) => {
+    const term = m.diagonal ? Quadratic.sqrt2Times(m.rational) : Quadratic.fromRational(m.rational);
+    return s.add(term);
+  }, Quadratic.zero());
 }
 
 /**
