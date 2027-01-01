@@ -69,6 +69,14 @@ const playerId = getOrCreatePlayerId();
 let playEnded = false;
 let fitRaf = 0;
 
+function ensureRenderer(): Renderer {
+  if (!renderer) {
+    renderer = new Renderer(WIDTH, HEIGHT);
+    renderer.attachTo("game-container");
+  }
+  return renderer;
+}
+
 function getAppContentWidth(): number {
   const app = document.getElementById("app");
   const bodyStyles = getComputedStyle(document.body);
@@ -104,9 +112,9 @@ function fitGameToViewport(): void {
   const footerReserve = footerH > 0 ? footerH + 16 : 8;
   const availW = getAppContentWidth();
 
-  // Use the board's natural/base size as the mobile baseline, then scale the
-  // whole content (title/HUD/board) uniformly. This keeps everything proportional.
-  if (renderer && !screens.playing.hidden) {
+  // Fit the board at its natural size before measuring, so both title and
+  // playing layouts use the same baseline and don't jump on first start.
+  if (renderer) {
     renderer.fit(320, 400);
   }
 
@@ -254,10 +262,7 @@ async function startPlay(): Promise<void> {
   playEnded = false;
 
   showScreen("playing");
-  if (!renderer) {
-    renderer = new Renderer(WIDTH, HEIGHT);
-    renderer.attachTo("game-container");
-  }
+  ensureRenderer();
   scheduleFitBoard();
   const startedAtMs = Date.now();
   playRecord = new PlayRecordBuilder(startedAtMs);
@@ -349,7 +354,7 @@ async function startPlay(): Promise<void> {
     guide.show();
   } else {
     tickerFn = makeTicker();
-    renderer.addTicker(tickerFn);
+    ensureRenderer().addTicker(tickerFn);
   }
 }
 
@@ -456,6 +461,8 @@ btnRetry.addEventListener("click", () => {
   void startPlay();
 });
 
+ensureRenderer();
+scheduleFitBoard();
 showScreen("title");
 initControlsCarousel();
 setResultOverlayVisible(false);
