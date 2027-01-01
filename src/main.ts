@@ -395,6 +395,31 @@ function makeTicker(): () => void {
   };
 }
 
+function syncRankingAdVisibility(): void {
+  if (!rankingAdOverlay || !highscoreSelfEl) return;
+  const adVisible = !rankingAdOverlay.hidden;
+  // When ad is visible, show ad-only rows (duplicates of top-5 rows shown below ad for visibility).
+  // When ad is closed, hide those duplicates because the top-5 list is visible again.
+  for (const el of highscoreSelfEl.querySelectorAll<HTMLElement>("[data-ad-only='true']")) {
+    el.hidden = !adVisible;
+    el.style.display = adVisible ? "" : "none";
+  }
+  // When the player is in top 5, the self row is duplicated below the ad for visibility
+  // while covered. Hide that duplicate when ad is closed to avoid showing it twice.
+  const selfDupVisibleWhenAdClosed = highscoreSelfEl.dataset.visibleWhenAdClosed !== "false";
+  if (!selfDupVisibleWhenAdClosed) {
+    // the first child is the self row in this case
+    const first = highscoreSelfEl.firstElementChild as HTMLElement | null;
+    if (first && !first.dataset.adOnly) {
+      // keep self visible below ad? Actually when ad closed, top5 shows it; hide duplicate.
+      // But only hide the self duplicate; keep "below" if it's outside top5 (not ad-only).
+      // We marked the container.
+      first.hidden = !adVisible;
+      first.style.display = adVisible ? "" : "none";
+    }
+  }
+}
+
 function formatRankingSeason(now: Date = new Date()): string {
   const w = getWeekWindowContaining(now);
   const toDate = (s: string) => {
@@ -460,6 +485,7 @@ function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; 
     li.className = "highscore-empty";
     li.textContent = "まだ記録がありません";
     highscoreListEl.append(li);
+    syncRankingAdVisibility();
     return;
   }
 
@@ -472,20 +498,38 @@ function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; 
   // the top-5 area is covered by the ad (priority when self is within top 5).
   if (highlight && highscoreSelfEl) {
     if (selfIndex >= 0) {
-      // Always show self below the ad (visible even when overlay covers top 5).
+      const inTop5 = selfIndex < 5;
+      // When self is in top 5, show self below the ad so it remains visible
+      // while the overlay covers the top list. When outside top 5, always show.
+      if (inTop5) {
+        highscoreSelfEl.dataset.visibleWhenAdClosed = "false";
+      } else {
+        delete highscoreSelfEl.dataset.visibleWhenAdClosed;
+      }
       highscoreSelfEl.append(makeItem(sorted[selfIndex], selfIndex + 1, true));
       const below = selfIndex + 1;
-      // Show the person below self (up to 1). Shown even if also in top 5 so it
-      // remains visible when the ad overlay covers the top list.
+      // Show the person below self (up to 1).
       if (below < sorted.length) {
-        highscoreSelfEl.append(makeItem(sorted[below], below + 1, false));
+        // Avoid duplicating a row that is already visible in the top-5 list
+        // when the overlay is closed (i.e. when self is in top 5 and below is also in top 5).
+        const belowInTop5 = below < 5;
+        if (!(inTop5 && belowInTop5)) {
+          highscoreSelfEl.append(makeItem(sorted[below], below + 1, false));
+        } else {
+          // Still show when ad covers top 5; mark so CSS/JS can manage.
+          const item = makeItem(sorted[below], below + 1, false);
+          item.dataset.adOnly = "true";
+          highscoreSelfEl.append(item);
+        }
       }
     } else {
+      delete highscoreSelfEl.dataset.visibleWhenAdClosed;
       // not found in stored ranking (e.g. storage disabled) -> show as next rank
       const rank = sorted.length + 1;
       highscoreSelfEl.append(makeItem({ name: highlight.name, score: highlight.score, at: highlight.at, id: highlight.id }, rank, true));
     }
   }
+  syncRankingAdVisibility();
 }
 
 function syncPlayerNameInput(): void {
@@ -590,6 +634,7 @@ function endPlay(): void {
     rankingAdOverlay.hidden = false;
     rankingAdOverlay.classList.remove("hidden");
   }
+  syncRankingAdVisibility();
   requestAdsIn(adResult);
   adWaiter.waitForAdDisplayed(adResult, () => {
     btnRetry.disabled = false;
@@ -606,6 +651,7 @@ if (rankingAdClose && rankingAdOverlay) {
   rankingAdClose.addEventListener("click", () => {
     rankingAdOverlay.hidden = true;
     rankingAdOverlay.classList.add("hidden");
+    syncRankingAdVisibility();
   });
 }
 renderHighScores(loadHighScores());
