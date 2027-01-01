@@ -129,24 +129,31 @@ twq('config','ov0j6');
             <img id="result-board" class="result-board" alt="最終盤面" width="120" height="150" />
             <div class="score-retry">
               <p id="result-score">Score: 0</p>
-              <label class="player-name-label" for="player-name">名前（空欄で匿名）</label>
-              <input id="player-name" class="player-name-input" type="text" maxlength="24" autocomplete="nickname" placeholder="匿名" />
               <button type="button" id="btn-retry" disabled>もう一度</button>
             </div>
             <div id="share-buttons" class="share-buttons"></div>
           </div>
           <section class="ranking" aria-label="ハイスコアランキング">
-            <h3 class="ranking-title">ハイスコア Top 5</h3>
-            <ol id="highscore-list" class="highscore-list"></ol>
+            <h3 class="ranking-title">ランキング</h3>
+            <p id="ranking-season" class="ranking-season"></p>
+            <div class="ranking-board">
+              <div class="ranking-top-wrap">
+                <ol id="highscore-list" class="highscore-list"></ol>
+                <div id="ranking-ad-overlay" class="ranking-ad-overlay" hidden>
+                  <button type="button" id="ranking-ad-close" class="ranking-ad-close" aria-label="広告を閉じる">×</button>
+                  <div class="ad-slot ranking-ad-slot" id="ad-result" aria-label="広告">
+                    <ins class="adsbygoogle"
+                         style="display:block"
+                         data-ad-client="ca-pub-1645913691678081"
+                         data-ad-slot="2208436912"
+                         data-ad-format="auto"
+                         data-full-width-responsive="true"></ins>
+                  </div>
+                </div>
+              </div>
+              <ol id="highscore-self" class="highscore-list highscore-self" aria-label="自分の順位"></ol>
+            </div>
           </section>
-          <div class="ad-slot" id="ad-result" aria-label="広告">
-            <ins class="adsbygoogle"
-                 style="display:block"
-                 data-ad-client="ca-pub-1645913691678081"
-                 data-ad-slot="2208436912"
-                 data-ad-format="auto"
-                 data-full-width-responsive="true"></ins>
-          </div>
         </div>
       </div>
     </section>

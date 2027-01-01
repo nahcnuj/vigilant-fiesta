@@ -551,6 +551,7 @@ export interface HighScoreEntry {
   name: string;
   score: number;
   at: number;
+  id?: string;
 }
 
 function isFiniteScore(value: unknown): value is number {
@@ -563,7 +564,8 @@ function normalizeHighScoreEntry(value: unknown): HighScoreEntry | null {
   if (!isFiniteScore(v.score)) return null;
   const at = isFiniteScore(v.at) ? Math.trunc(v.at) : 0;
   const name = typeof v.name === "string" ? normalizePlayerName(v.name) : DEFAULT_PLAYER_NAME;
-  return { name, score: Math.round(v.score * 10) / 10, at };
+  const id = typeof v.id === "string" && isUuidV7Like(v.id) ? v.id : undefined;
+  return { name, score: Math.round(v.score * 10) / 10, at, ...(id ? { id } : {}) };
 }
 
 export function loadHighScores(
@@ -611,6 +613,7 @@ export function addHighScore(
     name: normalizePlayerName(entry.name),
     score: Math.round(entry.score * 10) / 10,
     at: Math.trunc(entry.at),
+    ...(entry.id && isUuidV7Like(entry.id) ? { id: entry.id } : {}),
   });
   const next = scores
     .sort((a, b) => b.score - a.score || b.at - a.at)

@@ -28,6 +28,7 @@ import {
   setStoredPlayerName,
   type HighScoreEntry,
 } from "./play-record.ts";
+import { getWeekWindowContaining } from "../scripts/fetch-ranking.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
 import { Rational } from "./rational.ts";
@@ -53,9 +54,12 @@ const resultBoardImg = document.getElementById("result-board") as
   | HTMLImageElement
   | null;
 const resultOverlay = document.getElementById("result-overlay")!;
-const playerNameInput = document.getElementById("player-name") as HTMLInputElement | null;
 const playerNameTitleInput = document.getElementById("player-name-title") as HTMLInputElement | null;
 const highscoreListEl = document.getElementById("highscore-list");
+const highscoreSelfEl = document.getElementById("highscore-self");
+const rankingSeasonEl = document.getElementById("ranking-season");
+const rankingAdOverlay = document.getElementById("ranking-ad-overlay");
+const rankingAdClose = document.getElementById("ranking-ad-close") as HTMLButtonElement | null;
 const nextPivotEl = document.getElementById("next-pivot")!;
 const nextSecondaryEl = document.getElementById("next-secondary")!;
 const btnStart = document.getElementById("btn-start")!;
@@ -391,51 +395,152 @@ function makeTicker(): () => void {
   };
 }
 
-function renderHighScores(entries: HighScoreEntry[]): void {
+function syncRankingAdVisibility(): void {
+  if (!rankingAdOverlay || !highscoreSelfEl) return;
+  const adVisible = !rankingAdOverlay.hidden;
+  // When ad is visible, show ad-only rows (duplicates of top-5 rows shown below ad for visibility).
+  // When ad is closed, hide those duplicates because the top-5 list is visible again.
+  for (const el of highscoreSelfEl.querySelectorAll<HTMLElement>("[data-ad-only='true']")) {
+    el.hidden = !adVisible;
+    el.style.display = adVisible ? "" : "none";
+  }
+  // When the player is in top 5, the self row is duplicated below the ad for visibility
+  // while covered. Hide that duplicate when ad is closed to avoid showing it twice.
+  const selfDupVisibleWhenAdClosed = highscoreSelfEl.dataset.visibleWhenAdClosed !== "false";
+  if (!selfDupVisibleWhenAdClosed) {
+    // the first child is the self row in this case
+    const first = highscoreSelfEl.firstElementChild as HTMLElement | null;
+    if (first && !first.dataset.adOnly) {
+      // keep self visible below ad? Actually when ad closed, top5 shows it; hide duplicate.
+      // But only hide the self duplicate; keep "below" if it's outside top5 (not ad-only).
+      // We marked the container.
+      first.hidden = !adVisible;
+      first.style.display = adVisible ? "" : "none";
+    }
+  }
+}
+
+function formatRankingSeason(now: Date = new Date()): string {
+  const w = getWeekWindowContaining(now);
+  const toDate = (s: string) => {
+    const [d] = s.split(" ");
+    const parts = d.split("/");
+    return `${parts[1]}/${parts[2]}`;
+  };
+  return `シーズン: ${toDate(w.start)} 00:00 〜 ${toDate(w.end)} 23:59 (JST)`;
+}
+
+function scoreDisplay(entry: HighScoreEntry): string {
+  // Stored scores are rounded to 0.1; reconstruct rational-ish display.
+  const n = entry.score;
+  if (Number.isInteger(n)) return String(n);
+  // common case 1 decimal from division; show as fraction when denominator small? keep decimal+fraction style not needed in list
+  // represent as reduced fraction of tenths
+  const tenths = Math.round(n * 10);
+  const g = (a: number, b: number): number => b === 0 ? a : g(b, a % b);
+  const gg = g(Math.abs(tenths), 10);
+  const num = tenths / gg;
+  const den = 10 / gg;
+  if (den === 1) return String(num);
+  return `${num}/${den}`;
+}
+
+function renderHighScores(entries: HighScoreEntry[], highlight?: { id?: string; at: number; score: number; name: string }): void {
   if (!highscoreListEl) return;
   highscoreListEl.replaceChildren();
-  if (entries.length === 0) {
+  if (highscoreSelfEl) highscoreSelfEl.replaceChildren();
+  if (rankingSeasonEl) rankingSeasonEl.textContent = formatRankingSeason(new Date());
+
+  const sorted = [...entries].sort((a, b) => b.score - a.score || b.at - a.at);
+  const top = sorted.slice(0, 5);
+  let selfIndex = -1;
+  if (highlight) {
+    selfIndex = sorted.findIndex((e) =>
+      (highlight.id && e.id ? e.id === highlight.id : false) &&
+      e.at === highlight.at && e.score === highlight.score
+    );
+    if (selfIndex < 0) {
+      selfIndex = sorted.findIndex((e) => e.at === highlight.at && e.score === highlight.score && e.name === highlight.name);
+    }
+  }
+
+  const makeItem = (entry: HighScoreEntry, rank: number, self: boolean): HTMLLIElement => {
+    const li = document.createElement("li");
+    li.className = "highscore-item" + (self ? " is-self" : "");
+    const rankEl = document.createElement("span");
+    rankEl.className = "highscore-rank";
+    rankEl.textContent = `${rank}.`;
+    const name = document.createElement("span");
+    name.className = "highscore-name";
+    name.textContent = displayPlayerName(entry.name) + (self ? " (あなた)" : "");
+    const score = document.createElement("span");
+    score.className = "highscore-score";
+    score.textContent = scoreDisplay(entry);
+    li.append(rankEl, name, score);
+    return li;
+  };
+
+  if (top.length === 0 && !highlight) {
     const li = document.createElement("li");
     li.className = "highscore-empty";
     li.textContent = "まだ記録がありません";
     highscoreListEl.append(li);
+    syncRankingAdVisibility();
     return;
   }
-  entries.forEach((entry, index) => {
-    const li = document.createElement("li");
-    li.className = "highscore-item";
 
-    const rank = document.createElement("span");
-    rank.className = "highscore-rank";
-    rank.textContent = `${index + 1}.`;
-
-    const name = document.createElement("span");
-    name.className = "highscore-name";
-    name.textContent = displayPlayerName(entry.name);
-
-    const score = document.createElement("span");
-    score.className = "highscore-score";
-    // Show decimal score (saved as number; may be one decimal place).
-    score.textContent = Number.isInteger(entry.score)
-      ? String(entry.score)
-      : String(entry.score);
-
-    li.append(rank, name, score);
-    highscoreListEl.append(li);
+  top.forEach((entry, i) => {
+    highscoreListEl.append(makeItem(entry, i + 1, i === selfIndex));
   });
+
+  // Show self (highlighted) and one person below self.
+  // The self row is also placed below the ad overlay so it remains visible when
+  // the top-5 area is covered by the ad (priority when self is within top 5).
+  if (highlight && highscoreSelfEl) {
+    if (selfIndex >= 0) {
+      const inTop5 = selfIndex < 5;
+      // When self is in top 5, show self below the ad so it remains visible
+      // while the overlay covers the top list. When outside top 5, always show.
+      if (inTop5) {
+        highscoreSelfEl.dataset.visibleWhenAdClosed = "false";
+      } else {
+        delete highscoreSelfEl.dataset.visibleWhenAdClosed;
+      }
+      highscoreSelfEl.append(makeItem(sorted[selfIndex], selfIndex + 1, true));
+      const below = selfIndex + 1;
+      // Show the person below self (up to 1).
+      if (below < sorted.length) {
+        // Avoid duplicating a row that is already visible in the top-5 list
+        // when the overlay is closed (i.e. when self is in top 5 and below is also in top 5).
+        const belowInTop5 = below < 5;
+        if (!(inTop5 && belowInTop5)) {
+          highscoreSelfEl.append(makeItem(sorted[below], below + 1, false));
+        } else {
+          // Still show when ad covers top 5; mark so CSS/JS can manage.
+          const item = makeItem(sorted[below], below + 1, false);
+          item.dataset.adOnly = "true";
+          highscoreSelfEl.append(item);
+        }
+      }
+    } else {
+      delete highscoreSelfEl.dataset.visibleWhenAdClosed;
+      // not found in stored ranking (e.g. storage disabled) -> show as next rank
+      const rank = sorted.length + 1;
+      highscoreSelfEl.append(makeItem({ name: highlight.name, score: highlight.score, at: highlight.at, id: highlight.id }, rank, true));
+    }
+  }
+  syncRankingAdVisibility();
 }
 
 function syncPlayerNameInput(): void {
-  if (playerNameInput) playerNameInput.value = playerName;
   if (playerNameTitleInput) playerNameTitleInput.value = playerName;
 }
 
 function commitPlayerName(source?: HTMLInputElement | null): void {
-  const input = source ?? playerNameInput ?? playerNameTitleInput;
+  const input = source ?? playerNameTitleInput;
   const next = setStoredPlayerName(input?.value ?? playerName);
   playerName = next.name;
   syncPlayerNameInput();
-  renderHighScores(loadHighScores());
 }
 
 function endPlay(): void {
@@ -471,7 +576,7 @@ function endPlay(): void {
     renderer.render(game, []);
     updateHud();
   }
-  const thumb = renderer?.snapshotDataURL(160) ?? null;
+  const thumb = renderer?.snapshotDataURL(640) ?? null;
   if (resultBoardImg) {
     if (thumb) {
       resultBoardImg.src = thumb;
@@ -482,24 +587,34 @@ function endPlay(): void {
     }
   }
   const shareUrl = location.href;
-  const scoreText = finalRational.toFractionString();
-  const scoreDecimal = finalRational.toDecimalFixed();
+  const fraction = finalRational.toFractionString();
+  const decimal = finalRational.toDecimalFixed();
   resultScoreEl.replaceChildren();
   resultScoreEl.append("Score: ");
-  const decimalEl = document.createElement("span");
-  decimalEl.className = "score-decimal";
-  decimalEl.textContent = scoreDecimal;
-  const fractionEl = document.createElement("span");
-  fractionEl.className = "score-fraction";
-  fractionEl.textContent = `(${scoreText})`;
-  resultScoreEl.append(decimalEl, " ", fractionEl);
+  if (finalRational.isInteger()) {
+    const main = document.createElement("span");
+    main.className = "score-main";
+    main.textContent = fraction;
+    resultScoreEl.append(main);
+  } else {
+    // Fraction primary, decimal secondary (no KaTeX).
+    const main = document.createElement("span");
+    main.className = "score-main score-fraction-main";
+    main.textContent = fraction;
+    const sub = document.createElement("span");
+    sub.className = "score-decimal-sub";
+    sub.textContent = ` (${decimal})`;
+    resultScoreEl.append(main, sub);
+  }
 
+  const playedAt = Date.now();
   const ranking = addHighScore({
     name: playerName,
     score: finalScore,
-    at: Date.now(),
+    at: playedAt,
+    id: playerId,
   });
-  renderHighScores(ranking);
+  renderHighScores(ranking, { id: playerId, at: playedAt, score: finalScore, name: playerName });
   syncPlayerNameInput();
 
   const shareContainer = document.getElementById("share-buttons");
@@ -510,10 +625,16 @@ function endPlay(): void {
       imageDataUrl: thumb,
     });
   }
-  document.title = `Score: ${scoreDecimal} | ${DEFAULT_PAGE_TITLE}`;
+  document.title = `Score: ${decimal} | ${DEFAULT_PAGE_TITLE}`;
   btnRetry.disabled = true;
   setResultOverlayVisible(true);
 
+  // Ad overlay on top-5 area (closable). Show even if ad may not fill.
+  if (rankingAdOverlay) {
+    rankingAdOverlay.hidden = false;
+    rankingAdOverlay.classList.remove("hidden");
+  }
+  syncRankingAdVisibility();
   requestAdsIn(adResult);
   adWaiter.waitForAdDisplayed(adResult, () => {
     btnRetry.disabled = false;
@@ -522,22 +643,24 @@ function endPlay(): void {
 
 paintRuleExample();
 syncPlayerNameInput();
-if (playerNameInput) {
-  playerNameInput.addEventListener("change", () => commitPlayerName(playerNameInput));
-  playerNameInput.addEventListener("blur", () => commitPlayerName(playerNameInput));
-}
 if (playerNameTitleInput) {
   playerNameTitleInput.addEventListener("change", () => commitPlayerName(playerNameTitleInput));
   playerNameTitleInput.addEventListener("blur", () => commitPlayerName(playerNameTitleInput));
 }
+if (rankingAdClose && rankingAdOverlay) {
+  rankingAdClose.addEventListener("click", () => {
+    rankingAdOverlay.hidden = true;
+    rankingAdOverlay.classList.add("hidden");
+    syncRankingAdVisibility();
+  });
+}
 renderHighScores(loadHighScores());
 btnStart.addEventListener("click", () => {
-  commitPlayerName(playerNameTitleInput ?? playerNameInput);
+  commitPlayerName(playerNameTitleInput);
   void startPlay();
 });
 btnRetry.addEventListener("click", () => {
   if (btnRetry.disabled) return;
-  commitPlayerName(playerNameInput ?? playerNameTitleInput);
   void startPlay();
 });
 

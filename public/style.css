@@ -295,16 +295,32 @@ button:disabled {
   border-radius: 8px;
   background: #1a222c;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 #result-score {
-  font-size: 1.35rem;
+  font-size: 1.05rem;
   font-weight: 700;
   margin: 0;
   text-align: left;
+  line-height: 1.25;
+}
+#result-score .score-main {
+  display: inline-block;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+#result-score .score-fraction-main {
+  font-feature-settings: "tnum" 1;
+}
+#result-score .score-decimal-sub {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+  vertical-align: baseline;
 }
 
 .player-name-label {
@@ -354,9 +370,15 @@ button:disabled {
 }
 
 .ranking-title {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.2rem;
   font-size: 0.9rem;
   opacity: 0.9;
+}
+.ranking-season {
+  margin: 0 0 0.45rem;
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.6);
+  line-height: 1.3;
 }
 
 .highscore-list {
@@ -372,12 +394,23 @@ button:disabled {
   align-items: baseline;
   gap: 0.35rem;
   font-size: 0.88rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+}
+.highscore-item.is-self {
+  background: rgba(94, 200, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(94, 200, 255, 0.45);
 }
 
 .highscore-rank {
-  width: 1.4rem;
+  width: 1.6rem;
   flex: 0 0 auto;
   opacity: 0.7;
+}
+.highscore-item.is-self .highscore-rank {
+  opacity: 1;
+  color: #9fe8ff;
+  font-weight: 700;
 }
 
 .highscore-name {
@@ -395,7 +428,12 @@ button:disabled {
 .highscore-empty {
   opacity: 0.7;
   font-size: 0.85rem;
+  padding: 0.2rem 0;
 }
+.highscore-self {
+  margin-top: 0.35rem;
+}
+.highscore-self:empty { display: none; }
 
 .ad-slot {
   margin: 1rem auto;
@@ -714,8 +752,10 @@ button:disabled {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 0.45rem 0.85rem;
-  border-radius: 8px;
+  padding: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 10px;
   text-decoration: none;
   font-size: 0.88rem;
   font-weight: 600;
@@ -723,8 +763,14 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s, transform 0.15s, border-color 0.2s;
+  transition: background 0.2s, transform 0.15s, border-color 0.2s, opacity 0.2s;
   user-select: none;
+  flex: 0 0 auto;
+}
+.share-button .share-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  display: block;
 }
 
 .share-button:hover {
@@ -760,18 +806,50 @@ button:disabled {
 
 .share-button.share-native {
   background: rgba(255, 255, 255, 0.12);
-  font-size: 1.05rem;
 }
 
-/* Bottom half ad area */
-#ad-result.ad-slot {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 180px;
-  margin: 0.5rem 0 0;
+/* Ranking ad overlay (covers top 5 area) */
+.ranking-board { position: relative; }
+.ranking-top-wrap { position: relative; min-height: 8.5rem; }
+.ranking-ad-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0.25rem;
+  background: rgba(15, 20, 25, 0.78);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  border-radius: 8px;
+}
+.ranking-ad-overlay.hidden, .ranking-ad-overlay[hidden] { display: none !important; }
+.ranking-ad-close {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.25);
+  background: rgba(0,0,0,0.45);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  z-index: 6;
+}
+.ranking-ad-close:hover { background: rgba(255,255,255,0.15); }
+#ad-result.ad-slot.ranking-ad-slot {
+  width: min(100%, 320px);
+  min-height: 180px;
+  max-height: 100%;
+  margin: 0.25rem auto 0;
   aspect-ratio: auto;
 }
 
@@ -909,12 +987,7 @@ button:disabled {
   animation: guide-tap 0.9s ease-in-out infinite;
 }
 
-#result-score .score-fraction {
-  font-size: 0.9em;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.75);
-  margin-left: 0.25em;
-}
+
 
 #site-footer.privacy-note {
   position: fixed;
