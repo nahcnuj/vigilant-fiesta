@@ -683,6 +683,7 @@ async function endPlay(): Promise<void> {
       score: record.score,
       playerId: record.playerId,
       playLog: encodePlayLog(record),
+      playerName,
     });
   } else {
     sendGameOverEvent();
