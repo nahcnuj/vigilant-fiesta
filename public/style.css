@@ -389,13 +389,20 @@ button:disabled {
   gap: 0.25rem;
 }
 
-.highscore-item {
+.highscore-item,
+.highscore-self-heading {
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
   font-size: 0.88rem;
+  line-height: 1.4;
+  min-height: 1.7rem;
+  box-sizing: border-box;
   padding: 0.2rem 0.35rem;
   border-radius: 6px;
+}
+.highscore-self-heading {
+  opacity: 0.6;
 }
 .highscore-item.is-self {
   background: rgba(94, 200, 255, 0.18);
@@ -444,6 +451,13 @@ button:disabled {
   overscroll-behavior: contain;
   padding-right: 0.15rem;
   scrollbar-gutter: stable;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The pinned self row and the heading share one grid cell so swapping them
+   while the ad overlay opens/closes never changes the ranking board height. */
+.highscore-self [data-pinned-self="true"],
+.highscore-self [data-self-heading="true"] {
+  grid-area: 1 / 1;
 }
 .highscore-self:empty { display: none; }
 

@@ -226,9 +226,31 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           }),
         );
       const board = document.querySelector(".ranking-board")!;
+      const selfItems = Array.from(
+        document.querySelectorAll("#highscore-self li.highscore-item"),
+      ).map((li) => ({
+        rank: li.querySelector(".highscore-rank")?.textContent,
+        name: li.querySelector(".highscore-name")?.textContent,
+        score: li.querySelector(".highscore-score")?.textContent,
+        self: li.classList.contains("is-self"),
+        anonymous: li.classList.contains("is-anonymous"),
+        nameOpacity:
+          getComputedStyle(li.querySelector(".highscore-name")!).opacity,
+        hidden: (li as HTMLElement).hidden,
+        display: getComputedStyle(li).display,
+      }));
+      const heading = document.querySelector(
+        "#highscore-self li.highscore-self-heading",
+      ) as HTMLElement | null;
       return {
         top: rows("highscore-list"),
-        self: rows("highscore-self"),
+        self: selfItems,
+        heading: heading
+          ? {
+            text: heading.textContent,
+            visibility: getComputedStyle(heading).visibility,
+          }
+          : null,
         boardTop: board.getBoundingClientRect().top,
         boardHeight: board.getBoundingClientRect().height,
         season: document.getElementById("ranking-season")?.textContent,
@@ -261,10 +283,17 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       );
     }
     // Issue #193: ranks 6+ are shown in the scrollable section (no duplicates with top 5).
-    // The self row stays in the top 5 when it ranks there.
+    // Issue #203: when the self row is in top 5, a pinned copy is shown in the
+    // 6th+ section while the ad overlay covers the top list, so the player can
+    // still see their own rank. The pinned copy must be visible while the ad is shown.
+    const selfPinned = state.self.filter((r: any) => r.self);
+    const restRows = state.self.filter((r: any) => !r.self);
     if (
-      state.self.length !== 1 || state.self[0].rank !== "6." ||
-      state.self[0].name !== "Anonymous" || state.self[0].self
+      selfPinned.length !== 1 || selfPinned[0].rank !== "2." ||
+      selfPinned[0].name !== expectedSelfName || selfPinned[0].hidden ||
+      selfPinned[0].display === "none" ||
+      restRows.length !== 1 || restRows[0].rank !== "6." ||
+      restRows[0].name !== "Anonymous" || restRows[0].self
     ) {
       throw new Error(`unexpected 6th+ section: ${JSON.stringify(state.self)}`);
     }
@@ -279,13 +308,33 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     });
     const after = await page.evaluate(() => {
       const board = document.querySelector(".ranking-board")!;
+      const selfRows = Array.from(
+        document.querySelectorAll("#highscore-self li.highscore-item"),
+      ).map((li) => ({
+        self: li.classList.contains("is-self"),
+        hidden: (li as HTMLElement).hidden,
+        display: getComputedStyle(li).display,
+      }));
+      const heading = document.querySelector(
+        "#highscore-self li.highscore-self-heading",
+      ) as HTMLElement | null;
       return {
         boardTop: board.getBoundingClientRect().top,
         boardHeight: board.getBoundingClientRect().height,
         rows: document.querySelectorAll("#highscore-list li.highscore-item")
           .length,
+        selfRows,
+        heading: heading
+          ? {
+            text: heading.textContent,
+            visibility: getComputedStyle(heading).visibility,
+          }
+          : null,
       };
     });
+    // After closing the ad the top list is visible again; the pinned self copy
+    // must be hidden to avoid duplicate display (the self row remains in top 5).
+    const afterPinned = after.selfRows.filter((r: any) => r.self);
     if (
       Math.abs(after.boardTop - state.boardTop) > 1 ||
       Math.abs(after.boardHeight - state.boardHeight) > 1 || after.rows !== 5
@@ -294,6 +343,24 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         `closing the ad shifted layout: before=${JSON.stringify(state)} after=${
           JSON.stringify(after)
         }`,
+      );
+    }
+    if (
+      afterPinned.length !== 1 || !afterPinned[0].hidden ||
+      afterPinned[0].display !== "none"
+    ) {
+      throw new Error(
+        `pinned self row should be hidden after ad close: ${JSON.stringify(after.selfRows)}`,
+      );
+    }
+    if (
+      state.heading?.visibility !== "hidden" ||
+      after.heading?.visibility !== "visible"
+    ) {
+      throw new Error(
+        `heading slot should swap with pinned row: before=${
+          JSON.stringify(state.heading)
+        } after=${JSON.stringify(after.heading)}`,
       );
     }
     await context.close();
