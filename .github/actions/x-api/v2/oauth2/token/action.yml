@@ -1,0 +1,50 @@
+name: X OAuth 2.0 Token Refresh
+description: Refresh X OAuth 2.0 access token and rotate refresh token in Environment Secrets
+
+inputs:
+  client_id:
+    description: X OAuth 2.0 Client ID
+    required: true
+  client_secret:
+    description: X OAuth 2.0 Client Secret
+    required: true
+  refresh_token:
+    description: Current X OAuth 2.0 Refresh Token
+    required: true
+  gh_token:
+    description: GitHub token with Environments write permission
+    required: true
+  environment:
+    description: Target GitHub Environment name
+    required: true
+  secret_name:
+    description: Secret name to update
+    default: X_REFRESH_TOKEN
+
+outputs:
+  access_token:
+    description: Newly issued OAuth 2.0 access token
+    value: ${{ steps.refresh.outputs.access_token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Refresh OAuth 2.0 Token
+      id: refresh
+      shell: bash
+      env:
+        X_CLIENT_ID: ${{ inputs.client_id }}
+        X_CLIENT_SECRET: ${{ inputs.client_secret }}
+        X_REFRESH_TOKEN: ${{ inputs.refresh_token }}
+      run: python3 "${{ github.action_path }}/run.py"
+
+    - name: Save Rotated Refresh Token
+      if: steps.refresh.outputs.new_refresh_token != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh_token }}
+        NEW_REFRESH_TOKEN: ${{ steps.refresh.outputs.new_refresh_token }}
+        TARGET_ENV: ${{ inputs.environment }}
+        SECRET_NAME: ${{ inputs.secret_name }}
+      run: |
+        echo -n "$NEW_REFRESH_TOKEN" | gh secret set "$SECRET_NAME" --env "$TARGET_ENV" --repo "${{ github.repository }}"

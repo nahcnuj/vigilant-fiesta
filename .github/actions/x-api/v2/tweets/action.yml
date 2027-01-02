@@ -1,0 +1,30 @@
+name: Post to X
+description: Create a post on X using OAuth 2.0 access token
+
+inputs:
+  access_token:
+    description: X OAuth 2.0 Access Token
+    required: true
+  text:
+    description: Text content to post
+    required: true
+  media_ids:
+    description: Comma-separated media IDs to attach (optional)
+    default: ""
+
+outputs:
+  tweet_id:
+    description: ID of the created post
+    value: ${{ steps.post.outputs.tweet_id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create Post
+      id: post
+      shell: bash
+      env:
+        X_ACCESS_TOKEN: ${{ inputs.access_token }}
+        POST_TEXT: ${{ inputs.text }}
+        MEDIA_IDS: ${{ inputs.media_ids }}
+      run: python3 "${{ github.action_path }}/run.py"
