@@ -509,6 +509,13 @@ function syncPinnedSelfVisibility(): void {
     el.hidden = !showPinned;
     el.style.display = showPinned ? "" : "none";
   }
+  for (const el of highscoreSelfEl.querySelectorAll<HTMLElement>(
+    "[data-self-heading='true']",
+  )) {
+    // Keep the heading in flow while the pinned row is shown so the shared grid
+    // cell keeps the exact same height when the ad overlay opens or closes.
+    el.style.visibility = showPinned ? "hidden" : "visible";
+  }
   // Hide the list container when all children are hidden (prevents stray margin).
   const hasVisible = Array.from(highscoreSelfEl.children).some((child) => {
     const el = child as HTMLElement;
@@ -566,6 +573,14 @@ function renderRanking(
   if (highscoreSelfEl) {
     const selfInTop = top.find((e) => e.self);
     if (selfInTop) {
+      // A heading occupies the same grid cell as the pinned self row. When the
+      // pinned row is hidden (ad closed), the heading takes its place so the
+      // ranking board height never changes.
+      const heading = document.createElement("li");
+      heading.className = "highscore-self-heading";
+      heading.dataset.selfHeading = "true";
+      heading.textContent = "6位以下";
+      highscoreSelfEl.append(heading);
       const pinned = makeRankingItem(selfInTop);
       pinned.dataset.pinnedSelf = "true";
       highscoreSelfEl.append(pinned);

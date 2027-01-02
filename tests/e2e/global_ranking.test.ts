@@ -239,9 +239,18 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         hidden: (li as HTMLElement).hidden,
         display: getComputedStyle(li).display,
       }));
+      const heading = document.querySelector(
+        "#highscore-self li.highscore-self-heading",
+      ) as HTMLElement | null;
       return {
         top: rows("highscore-list"),
         self: selfItems,
+        heading: heading
+          ? {
+            text: heading.textContent,
+            visibility: getComputedStyle(heading).visibility,
+          }
+          : null,
         boardTop: board.getBoundingClientRect().top,
         boardHeight: board.getBoundingClientRect().height,
         season: document.getElementById("ranking-season")?.textContent,
@@ -306,12 +315,21 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         hidden: (li as HTMLElement).hidden,
         display: getComputedStyle(li).display,
       }));
+      const heading = document.querySelector(
+        "#highscore-self li.highscore-self-heading",
+      ) as HTMLElement | null;
       return {
         boardTop: board.getBoundingClientRect().top,
         boardHeight: board.getBoundingClientRect().height,
         rows: document.querySelectorAll("#highscore-list li.highscore-item")
           .length,
         selfRows,
+        heading: heading
+          ? {
+            text: heading.textContent,
+            visibility: getComputedStyle(heading).visibility,
+          }
+          : null,
       };
     });
     // After closing the ad the top list is visible again; the pinned self copy
@@ -333,6 +351,16 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
     ) {
       throw new Error(
         `pinned self row should be hidden after ad close: ${JSON.stringify(after.selfRows)}`,
+      );
+    }
+    if (
+      state.heading?.visibility !== "hidden" ||
+      after.heading?.visibility !== "visible"
+    ) {
+      throw new Error(
+        `heading slot should swap with pinned row: before=${
+          JSON.stringify(state.heading)
+        } after=${JSON.stringify(after.heading)}`,
       );
     }
     await context.close();
