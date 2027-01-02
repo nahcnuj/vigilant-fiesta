@@ -185,6 +185,27 @@ export function buildGlobalRankingView(
   return sortRankingViewEntries(entries);
 }
 
+export interface RankingDisplaySplit {
+  top: RankingViewEntry[];
+  rest: RankingViewEntry[];
+}
+
+/**
+ * Split sorted ranking rows into an always-visible top block and the remaining
+ * rows (shown below, e.g. in a scrollable list). Rows are not duplicated.
+ */
+export function splitRankingForDisplay(
+  entries: readonly RankingViewEntry[],
+  topN: number,
+): RankingDisplaySplit {
+  const sorted = sortRankingViewEntries(entries);
+  const limit = Math.max(0, Math.trunc(topN));
+  return {
+    top: sorted.slice(0, limit),
+    rest: sorted.slice(limit),
+  };
+}
+
 /** Always show two decimal places so score digits line up in the ranking. */
 export function formatRankingScore(score: number): string {
   return (Number.isFinite(score) ? score : 0).toFixed(2);

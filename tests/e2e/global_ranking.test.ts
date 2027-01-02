@@ -260,11 +260,13 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         }`,
       );
     }
+    // Issue #193: ranks 6+ are shown in the scrollable section (no duplicates with top 5).
+    // The self row stays in the top 5 when it ranks there.
     if (
-      state.self.length !== 1 || state.self[0].name !== expectedSelfName ||
-      !state.self[0].self || state.self[0].score !== "50.50"
+      state.self.length !== 1 || state.self[0].rank !== "6." ||
+      state.self[0].name !== "Anonymous" || state.self[0].self
     ) {
-      throw new Error(`unexpected self section: ${JSON.stringify(state.self)}`);
+      throw new Error(`unexpected 6th+ section: ${JSON.stringify(state.self)}`);
     }
     if (!state.season?.startsWith("シーズン:")) {
       throw new Error(`missing season label: ${state.season}`);
