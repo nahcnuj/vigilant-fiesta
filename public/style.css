@@ -878,12 +878,11 @@ button:disabled {
   overflow: hidden;
 }
 
-/* On game over the result card already contains the final board snapshot, so
-   hide the duplicate live HUD/board and show the result in a single column
-   (same layout on mobile and PC) to avoid layout shift. */
-#screen-stack.result-shown #screen-title.hidden {
-  display: none !important;
-}
+/* On game over the result card already contains the high-resolution final
+   board snapshot, so hide the duplicate live HUD/board on every screen and use
+   the single-column centered layout shared with mobile (issue #199). This
+   keeps the 300x300 ranking ad at its real size and avoids the horizontal
+   layout shift caused by a two-column board + result card on PC. */
 #screen-playing.result-shown #play-layout {
   display: none;
 }
@@ -909,6 +908,16 @@ button:disabled {
 }
 #screen-playing.result-shown .ranking-season {
   margin-bottom: 0.25rem;
+}
+
+@media (max-width: 759px) {
+  /* On narrow screens drop the hidden title screen from the stack so it does
+     not force blank vertical scroll space below the game-over result card.
+     On PC it stays in the stack to keep the viewport scale identical between
+     playing and game over. */
+  #screen-stack.result-shown #screen-title.hidden {
+    display: none !important;
+  }
 }
 
 /* Operation guide overlay */
