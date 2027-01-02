@@ -1,8 +1,8 @@
-name: Post to X (OAuth 2.0 + GitHub App)
+name: Announse a new season starts
 
 on:
   schedule:
-    - cron: "0 0 * * Sun" # 毎日 09:00 JST (UTC 00:00)
+    - cron: "0 0 * * Sun"
   workflow_dispatch:
     inputs:
       text:
