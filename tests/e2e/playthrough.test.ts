@@ -180,25 +180,20 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
         `result overlay not shown; ${errors.join("; ") || "(no page errors)"}`,
       );
     }
-    // On narrow screens the result card shows the high-resolution final board
-    // snapshot instead of the duplicate live canvas beside it.
-    const narrow = await page.evaluate(() => window.innerWidth < 760);
-    if (narrow) {
-      await page.waitForSelector("#result-board", {
-        state: "visible",
-        timeout: 5_000,
-      });
-      const snapshotReady = await page.evaluate(() => {
-        const img = document.getElementById("result-board") as
-          | HTMLImageElement
-          | null;
-        return !!img && img.naturalWidth > 0 && img.naturalHeight > 0;
-      });
-      if (!snapshotReady) {
-        throw new Error("final board snapshot not rendered on mobile");
-      }
-    } else {
-      await page.waitForSelector("#game-container canvas", { timeout: 5_000 });
+    // The single-column result card shows the high-resolution final board
+    // snapshot instead of the duplicate live HUD/board on every screen size.
+    await page.waitForSelector("#result-board", {
+      state: "visible",
+      timeout: 5_000,
+    });
+    const snapshotReady = await page.evaluate(() => {
+      const img = document.getElementById("result-board") as
+        | HTMLImageElement
+        | null;
+      return !!img && img.naturalWidth > 0 && img.naturalHeight > 0;
+    });
+    if (!snapshotReady) {
+      throw new Error("final board snapshot not rendered on game over");
     }
     await assertTitleHasScore(page, true);
     if (await page.locator("#screen-playing[hidden]").count()) {
