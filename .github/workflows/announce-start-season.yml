@@ -1,0 +1,97 @@
+name: Post to X (OAuth 2.0 + GitHub App)
+
+on:
+  schedule:
+    - cron: "0 0 * * Sun" # 毎日 09:00 JST (UTC 00:00)
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "投稿テスト文"
+        required: true
+        default: "GitHub Actions (OAuth 2.0) からの自動投稿テストです"
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    environment: pronahcnuj
+    steps:
+      - name: Generate GitHub App Token
+        id: app_token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GITHUBAPP_APP_ID }}
+          private-key: ${{ secrets.GITHUBAPP_PRIVATE_KEY }}
+
+      - name: Refresh token & Post to X
+        id: x_post
+        env:
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          POST_TEXT: ${{ inputs.text }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import json
+          import urllib.request
+          import urllib.parse
+          import base64
+
+          client_id = os.environ["X_CLIENT_ID"]
+          client_secret = os.environ["X_CLIENT_SECRET"]
+          refresh_token = os.environ["X_REFRESH_TOKEN"]
+          text = os.environ.get("POST_TEXT") or "定期自動投稿です"
+
+          # 1. リフレッシュトークンを使って新しいアクセストークンを取得
+          auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+          token_data = urllib.parse.urlencode({
+              "refresh_token": refresh_token,
+              "grant_type": "refresh_token",
+          }).encode()
+
+          req = urllib.request.Request(
+              "https://x.com",
+              data=token_data,
+              headers={
+                  "Authorization": f"Basic {auth_header}",
+                  "Content-Type": "application/x-www-form-urlencoded",
+              },
+              method="POST",
+          )
+
+          with urllib.request.urlopen(req) as res:
+              tokens = json.loads(res.read().decode())
+
+          new_access_token = tokens["access_token"]
+          new_refresh_token = tokens["refresh_token"]
+
+          # 次ステップでシークレットを更新するためマスクして出力
+          print(f"::add-mask::{new_access_token}")
+          print(f"::add-mask::{new_refresh_token}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"new_refresh_token={new_refresh_token}\n")
+
+          # 2. 新しいアクセストークンでXに投稿
+          post_data = json.dumps({"text": text}).encode()
+          post_req = urllib.request.Request(
+              "https://x.com",
+              data=post_data,
+              headers={
+                  "Authorization": f"Bearer {new_access_token}",
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+
+          with urllib.request.urlopen(post_req) as res:
+              result = json.loads(res.read().decode())
+              print("Posted successfully:", result)
+          EOF
+
+      - name: Update X_REFRESH_TOKEN in Environment Secrets
+        if: steps.x_post.outputs.new_refresh_token != ''
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          NEW_REFRESH_TOKEN: ${{ steps.x_post.outputs.new_refresh_token }}
+        run: |
+          echo -n "$NEW_REFRESH_TOKEN" | gh secret set X_REFRESH_TOKEN --env <あなたのEnvironment名> --repo ${{ github.repository }}
