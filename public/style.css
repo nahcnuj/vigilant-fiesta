@@ -878,65 +878,37 @@ button:disabled {
   overflow: hidden;
 }
 
-/* On narrow screens the result card already contains the high-resolution final
-   board snapshot, so hide the duplicate live HUD/board on game over and use the
-   full width at 1:1 scale. This keeps the 300x300 ranking ad at its real size
-   instead of shrinking the whole game UI into a tiny column. */
-@media (max-width: 759px) {
-  /* Drop the hidden title screen from the stack so it does not force blank
-     vertical scroll space below the game-over result card. */
-  #screen-stack.result-shown #screen-title.hidden {
-    display: none !important;
-  }
-  #screen-playing.result-shown #play-layout {
-    display: none;
-  }
-  #screen-playing.result-shown .result-overlay {
-    margin-top: 0.25rem;
-  }
-  #screen-playing.result-shown .result-card {
-    padding: 0.6rem 0.5rem 0.65rem;
-  }
-  #screen-playing.result-shown .result-summary {
-    gap: 0.4rem;
-    margin: 0.25rem 0 0.5rem;
-  }
-  #screen-playing.result-shown .result-board {
-    width: 5rem;
-  }
-  #screen-playing.result-shown .share-button {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-  #screen-playing.result-shown .ranking {
-    margin: 0 0 0.25rem;
-  }
-  #screen-playing.result-shown .ranking-season {
-    margin-bottom: 0.25rem;
-  }
+/* On game over the result card already contains the final board snapshot, so
+   hide the duplicate live HUD/board and show the result in a single column
+   (same layout on mobile and PC) to avoid layout shift. */
+#screen-stack.result-shown #screen-title.hidden {
+  display: none !important;
 }
-
-/* On wide screens, place the result card beside the final board so the board
-   stays visible and the 300x300 ranking ad is not scaled down or covered. */
-@media (min-width: 760px) {
-  #screen-playing.result-shown {
-    display: grid;
-    grid-template-columns: auto minmax(340px, 24rem);
-    grid-template-areas: "play result";
-    align-items: start;
-    justify-content: center;
-    gap: 1rem;
-  }
-  #screen-playing.result-shown #play-layout {
-    grid-area: play;
-    width: auto;
-  }
-  #screen-playing.result-shown .result-overlay {
-    grid-area: result;
-    margin-top: 0;
-    padding: 0;
-    width: 100%;
-  }
+#screen-playing.result-shown #play-layout {
+  display: none;
+}
+#screen-playing.result-shown .result-overlay {
+  margin-top: 0.25rem;
+}
+#screen-playing.result-shown .result-card {
+  padding: 0.6rem 0.5rem 0.65rem;
+}
+#screen-playing.result-shown .result-summary {
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+}
+#screen-playing.result-shown .result-board {
+  width: 5rem;
+}
+#screen-playing.result-shown .share-button {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+#screen-playing.result-shown .ranking {
+  margin: 0 0 0.25rem;
+}
+#screen-playing.result-shown .ranking-season {
+  margin-bottom: 0.25rem;
 }
 
 /* Operation guide overlay */
