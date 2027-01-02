@@ -612,6 +612,40 @@ function generateLegitimateRecord(): PlayRecord {
   return record;
 }
 
+Deno.test("stored NUL-delimited player id sends player_name to GA4 without breaking ranking validation", () => {
+  // Reproduces the exact localStorage value reported in issue #205.
+  const storedId = `01a2cebb-e8f2-7a5a-bccd-bc2dda3289b1\u0000@pronahcnuj`;
+  const store = new Map<string, string>([["ochimono:player-id", storedId]]);
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  const identity = getOrCreatePlayerIdentity(storage, 0);
+  assertEquals(identity, { id: "01a2cebb-e8f2-7a5a-bccd-bc2dda3289b1", name: "@pronahcnuj" });
+
+  const record = mustRecord({
+    ...sampleRecord(),
+    playerId: identity.id,
+  });
+  const calls = withGameOverGtag(() =>
+    sendGameOverEvent({
+      score: record.score,
+      playerId: formatStoredPlayerId(identity.id, identity.name),
+      playLog: encodePlayLog(record),
+      playerName: identity.name,
+    })
+  );
+  assertEquals(calls.length, 1);
+  const params = calls[0][2] as Parameters<typeof validateGameOverEvent>[0];
+  assertEquals(params, {
+    score: String(record.score),
+    player_id: identity.id,
+    play_log: encodePlayLog(record),
+    player_name: "@pronahcnuj",
+  });
+  assertEquals(validateGameOverEvent(params).valid, true);
+});
+
 Deno.test("any generated legitimate play log can be sent to GA4 and pass validation", () => {
   for (let i = 0; i < 200; i++) {
     const record = generateLegitimateRecord();
