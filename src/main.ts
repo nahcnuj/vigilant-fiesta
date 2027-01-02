@@ -579,7 +579,7 @@ function renderRanking(
       const heading = document.createElement("li");
       heading.className = "highscore-self-heading";
       heading.dataset.selfHeading = "true";
-      heading.textContent = "6位以下";
+      heading.textContent = rest.length > 0 ? "6位以下" : "";
       highscoreSelfEl.append(heading);
       const pinned = makeRankingItem(selfInTop);
       pinned.dataset.pinnedSelf = "true";
