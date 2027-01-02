@@ -42,7 +42,7 @@ import {
   type RankingViewEntry,
   type SelfRankingInput,
   selectCurrentWeek,
-  sortRankingViewEntries,
+  splitRankingForDisplay,
 } from "./global-ranking.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
 import { renderShareButtons } from "./social-share.ts";
@@ -515,8 +515,8 @@ function renderRanking(
     rankingSeasonEl.textContent = formatRankingSeason(season);
   }
 
-  const sorted = sortRankingViewEntries(entries);
-  if (sorted.length === 0) {
+  const { top, rest } = splitRankingForDisplay(entries, 5);
+  if (top.length === 0 && rest.length === 0) {
     const li = document.createElement("li");
     li.className = "highscore-empty";
     li.textContent = "まだ記録がありません";
@@ -524,19 +524,15 @@ function renderRanking(
     return;
   }
 
-  sorted.slice(0, 5).forEach((entry) => {
+  top.forEach((entry) => {
     highscoreListEl.append(makeRankingItem(entry));
   });
 
-  // Keep the self row (and one player below when outside top 5) in a fixed
-  // position so closing the ad never changes the layout height.
-  const selfIndex = sorted.findIndex((e) => e.self);
-  if (highscoreSelfEl && selfIndex >= 0) {
-    highscoreSelfEl.append(makeRankingItem(sorted[selfIndex]));
-    const below = selfIndex + 1;
-    if (below >= 5 && below < sorted.length) {
-      highscoreSelfEl.append(makeRankingItem(sorted[below]));
-    }
+  // Show all ranks below top 5 in a scrollable area (no duplicates with top 5).
+  if (highscoreSelfEl) {
+    rest.forEach((entry) => {
+      highscoreSelfEl.append(makeRankingItem(entry));
+    });
   }
 }
 

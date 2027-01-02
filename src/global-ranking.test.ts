@@ -12,6 +12,7 @@ import {
   type RankingViewEntry,
   selectCurrentWeek,
   sortRankingViewEntries,
+  splitRankingForDisplay,
 } from "./global-ranking.ts";
 
 const NOW = new Date("2026-12-30T12:00:00+09:00");
@@ -195,4 +196,36 @@ Deno.test("formatRankingName calls self あなた only when anonymous, others An
   assertEquals(isAnonymousDisplay({ name: "Bob", self: false }), false);
   assertEquals(isAnonymousDisplay({ name: "", self: true }), false);
   assertNotEquals(formatRankingName({ name: "", self: true }), "Anonymous");
+});
+
+
+Deno.test("splitRankingForDisplay shows top 5 and keeps rest below without duplication", () => {
+  const entries: RankingViewEntry[] = Array.from({ length: 11 }, (_, i) => ({
+    rank: i + 1,
+    playerId: `p${i + 1}`,
+    name: `P${i + 1}`,
+    score: 100 - i,
+    playedAt: `2026/12/28 10:0${Math.min(i,9)}:00`,
+    level: 1,
+    self: i === 9,
+  }));
+  const { top, rest } = splitRankingForDisplay(entries, 5);
+  assertEquals(top.map((e) => e.rank), [1, 2, 3, 4, 5]);
+  assertEquals(rest.map((e) => e.rank), [6, 7, 8, 9, 10, 11]);
+  assertEquals(rest[4]?.self, true);
+  const ids = [...top, ...rest].map((e) => e.playerId);
+  assertEquals(new Set(ids).size, ids.length);
+});
+
+Deno.test("splitRankingForDisplay handles fewer rows than topN and zero topN", () => {
+  const entries: RankingViewEntry[] = [
+    { rank: 0, playerId: "a", name: "A", score: 10, self: false },
+    { rank: 0, playerId: "b", name: "B", score: 5, self: false },
+  ];
+  const small = splitRankingForDisplay(entries, 5);
+  assertEquals(small.top.map((e) => e.playerId), ["a", "b"]);
+  assertEquals(small.rest, []);
+  const zero = splitRankingForDisplay(entries, 0);
+  assertEquals(zero.top, []);
+  assertEquals(zero.rest.map((e) => e.playerId), ["a", "b"]);
 });

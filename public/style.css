@@ -439,6 +439,11 @@ button:disabled {
 }
 .highscore-self {
   margin-top: 0.35rem;
+  max-height: 7.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.15rem;
+  scrollbar-gutter: stable;
 }
 .highscore-self:empty { display: none; }
 
