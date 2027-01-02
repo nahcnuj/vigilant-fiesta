@@ -1,4 +1,4 @@
-import { assert } from "https://deno.land/std@0.203.0/testing/asserts.ts";
+import { assert, assertEquals } from "https://deno.land/std@0.203.0/testing/asserts.ts";
 import { computeViewportFit } from "./viewport-fit.ts";
 
 function scaledExtentCenterX(
@@ -139,4 +139,60 @@ Deno.test("computeViewportFit keeps desktop game over at 1:1 without horizontal 
   const result = computeViewportFit(input);
   assert(result.scale >= 1, `desktop result must not be downscaled, got ${result.scale}`);
   assert(result.dx === 0, `centered content must not shift, got dx=${result.dx}`);
+});
+
+Deno.test("computeViewportFit keeps a stable PC scale when content height changes between screens", () => {
+  // On PC the hidden title screen stays in the grid stack, so a small font or
+  // measurement difference in the game-over stack must not change the scale
+  // (which would resize the whole content column horizontally).
+  const base = {
+    availW: 1152,
+    vh: 1032,
+    baseTop: 12,
+    contentLeft: 712,
+    contentWidth: 496,
+    appLeft: 384,
+    appWidth: 1152,
+    appTop: 12,
+    naturalW: 496,
+    visibleOffset: 800,
+    padBottom: 24,
+    footerH: 46,
+    footerTop: 978,
+  };
+  const playing = computeViewportFit({
+    ...base,
+    naturalH: 886,
+    resultShown: false,
+  });
+  const result = computeViewportFit({
+    ...base,
+    naturalH: 872,
+    resultShown: true,
+    baselineScale: playing.scale,
+  });
+  assertEquals(result.scale, playing.scale);
+  assertEquals(result.dx, 0);
+});
+
+Deno.test("computeViewportFit still clamps baselineScale to widthCap", () => {
+  const result = computeViewportFit({
+    availW: 296,
+    vh: 700,
+    baseTop: 12,
+    contentLeft: 12,
+    contentWidth: 296,
+    appLeft: 12,
+    appWidth: 296,
+    appTop: 12,
+    naturalW: 340,
+    naturalH: 860,
+    visibleOffset: 780,
+    padBottom: 24,
+    footerH: 70,
+    footerTop: 614,
+    resultShown: true,
+    baselineScale: 2,
+  });
+  assert(result.scale <= 296 / 340);
 });

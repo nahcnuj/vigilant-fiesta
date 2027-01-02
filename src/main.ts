@@ -102,6 +102,9 @@ const playerId = playerIdentity.id;
 let playerName = playerIdentity.name;
 let playEnded = false;
 let fitRaf = 0;
+/** PC viewport-fit scale baseline (keyed by viewport size) to keep the content
+ *  column from resizing when switching between playing and game over. */
+let pcFitBaseline: { key: string; scale: number } | null = null;
 
 function ensureRenderer(): Renderer {
   if (!renderer) {
@@ -148,6 +151,16 @@ function fitGameToViewport(): void {
 
   const rect = content.getBoundingClientRect();
   const appRect = app.getBoundingClientRect();
+  // On PC the hidden title screen stays in the grid stack to keep a constant
+  // layout height. Cache the settled scale for this viewport size so small
+  // height or footer differences on game over cannot rescale (and therefore
+  // resize) the whole content column. Mobile intentionally drops the title
+  // screen on game over, so it always refits from scratch.
+  const isPc = globalThis.innerWidth > 759;
+  const viewportKey = `${globalThis.innerWidth}x${getViewportHeight()}`;
+  if (!isPc || pcFitBaseline?.key !== viewportKey) {
+    pcFitBaseline = null;
+  }
   // #game-content is clamped by max-width:100%, but the result card can still
   // overflow it on very narrow phones (the 300px ad needs 316px minimum plus
   // card padding). Measure scrollWidth too so the fitter scales the real width
@@ -183,13 +196,15 @@ function fitGameToViewport(): void {
     return { vh, footerH, footerTop };
   };
 
-  const applyFit = (input: ViewportFitInput): void => {
-    const { scale, dx, minHeight } = computeViewportFit(input);
+  const applyFit = (input: ViewportFitInput) => {
+    const result = computeViewportFit(input);
+    const { scale, dx, minHeight } = result;
     content.style.transformOrigin = "top center";
     content.style.transform = dx
       ? `translateX(${dx}px) scale(${scale})`
       : `scale(${scale})`;
     app.style.minHeight = `${minHeight}px`;
+    return result;
   };
 
   const baseInput: ViewportFitInput = {
@@ -208,6 +223,7 @@ function fitGameToViewport(): void {
     footerH: 0,
     footerTop: 0,
     resultShown,
+    baselineScale: pcFitBaseline?.scale,
   };
 
   // Pass 1: apply a first fit that already respects widthCap. While content was
@@ -220,11 +236,14 @@ function fitGameToViewport(): void {
   // Pass 2: re-measure footer geometry and available width in the settled
   // layout viewport so footer clearance uses the footer's real wrapped height.
   const settledFooter = measureFooter();
-  applyFit({
+  const settled = applyFit({
     ...baseInput,
     availW: getAppContentWidth(),
     ...settledFooter,
   });
+  if (isPc && !pcFitBaseline) {
+    pcFitBaseline = { key: viewportKey, scale: settled.scale };
+  }
 }
 
 function scheduleFitBoard(): void {

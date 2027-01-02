@@ -35,6 +35,11 @@ export interface ViewportFitInput {
   footerTop: number;
   /** Whether the game-over result card is shown. */
   resultShown: boolean;
+  /** Scale captured from the initial PC layout at this viewport size.
+   *  Keeps the whole content column from resizing when small height/footer
+   *  differences between playing and game over would otherwise change the
+   *  height-based scale. Always clamped by `widthCap` and ad clearance. */
+  baselineScale?: number;
 }
 
 export interface ViewportFitResult {
@@ -75,7 +80,14 @@ export function computeViewportFit(input: ViewportFitInput): ViewportFitResult {
   // viewports can scroll instead. Only scale below 1 when required to avoid
   // horizontal overflow on very narrow screens.
   const minScale = resultShown ? Math.min(1, widthCap) : 0.6;
-  const scale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
+  const fittedScale = Math.min(Math.max(rawScale, minScale), 3, widthCap);
+  const baselineScale = input.baselineScale;
+  // On PC, reuse the scale measured on the initial layout so switching to
+  // game over never resizes the content column due to small natural-height or
+  // footer-height differences. Keep the width cap as a hard upper bound.
+  const scale = baselineScale !== undefined
+    ? Math.min(baselineScale, widthCap)
+    : fittedScale;
   let safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
 
   // On game over, the ranking ad is the last content that must stay visible.
