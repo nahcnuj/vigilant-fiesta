@@ -19,15 +19,19 @@ jobs:
     with:
       repository: ${{ github.repository }}
       pr-number: ${{ github.event.pull_request.number }}
-      head-sha: ${{ github.event.pull_request.head.sha }}
+      # The PR head in a pull_request_review webhook can lag behind the review,
+      # so pin the merge to the commit the owner actually approved.
+      head-sha: ${{ github.event.review.commit_id || github.event.pull_request.head.sha }}
 
   # GITHUB_TOKEN merges (including native auto-merge) do not emit `push`, so
   # `on: push` in ci.yml and deploy-pages.yml never fires for them. The
   # pull_request_target.closed trigger cannot be used for this: events caused
   # by GITHUB_TOKEN do not create new workflow runs. Instead, after the
-  # reusable workflow above returns, poll until the PR is actually merged.
-  # Only GITHUB_TOKEN merges suppress `push`; human or GitHub App merges
-  # already emit `push`, so skip dispatching those to avoid double runs.
+  # reusable workflow above returns, poll until the PR is actually merged and
+  # dispatch only GITHUB_TOKEN merges; human or GitHub App merges already
+  # emit `push`, so skip dispatching those to avoid double runs. The approved
+  # head is not compared here: native auto-merge may land an updated head after
+  # approval, which still changes main without a `push` event.
   dispatch-after-merge:
     name: Dispatch CI and Pages deploy after merge
     needs: enable
@@ -43,7 +47,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
 
@@ -63,7 +66,7 @@ jobs:
               exit 0
             fi
 
-            if ! pr_json="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '{merged: .merged, merged_by: (.merged_by.login // ""), state: .state, head: .head.sha, auto_merge: (.auto_merge != null)}')"; then
+            if ! pr_json="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '{merged: .merged, merged_by: (.merged_by.login // ""), state: .state, auto_merge: (.auto_merge != null)}')"; then
               echo "Could not read PR #${PR_NUMBER} state; retrying in 20s..."
               sleep 20
               continue
@@ -71,7 +74,6 @@ jobs:
 
             merged="$(printf '%s' "$pr_json" | jq -r .merged)"
             merged_by="$(printf '%s' "$pr_json" | jq -r .merged_by)"
-            head="$(printf '%s' "$pr_json" | jq -r .head)"
             pr_state_value="$(printf '%s' "$pr_json" | jq -r .state)"
             has_auto_merge="$(printf '%s' "$pr_json" | jq -r .auto_merge)"
 
@@ -88,11 +90,6 @@ jobs:
 
             if [ "$pr_state_value" != "open" ]; then
               echo "PR #${PR_NUMBER} is ${pr_state_value} (not merged); skipping dispatch."
-              exit 0
-            fi
-
-            if [ "$head" != "$HEAD_SHA" ]; then
-              echo "PR #${PR_NUMBER} head moved to ${head}; approved commit ${HEAD_SHA} is no longer current, skipping."
               exit 0
             fi
 
