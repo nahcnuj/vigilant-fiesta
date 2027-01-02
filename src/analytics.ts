@@ -1,4 +1,5 @@
 import { isE2e } from "./e2e.ts";
+import { normalizePlayerName } from "./play-record.ts";
 
 type GtagWindow = {
   gtag?: (...args: unknown[]) => void;
@@ -43,22 +44,34 @@ export interface GameOverEventPayload {
   playerId: string;
   /** Compact play log for consistency verification. */
   playLog: string;
+  /** Player name; omitted when anonymous (empty after normalization). */
+  playerName?: string;
 }
 
 /** Fire a GA `game_over` event when a game ends.
- *  When payload is provided, sends score/player_id/play_log as string
- *  parameters so GA4 registers them as event-scoped custom dimensions.
+ *  When payload is provided, sends score/player_id/play_log (and player_name
+ *  when named) as string parameters so GA4 registers them as event-scoped
+ *  custom dimensions. GA4 does not preserve characters after NUL in event
+ *  parameters, so `player_id` stays a bare UUIDv7 and the name is sent
+ *  separately in `player_name`.
  */
 export function sendGameOverEvent(payload?: GameOverEventPayload): void {
   if (!payload) {
     sendGaEvent("game_over");
     return;
   }
-  sendGaEvent("game_over", {
+  const sep = payload.playerId.indexOf("\u0000");
+  const playerId = sep < 0 ? payload.playerId : payload.playerId.slice(0, sep);
+  const rawName = payload.playerName ??
+    (sep >= 0 ? payload.playerId.slice(sep + 1) : "");
+  const playerName = normalizePlayerName(rawName);
+  const params: Record<string, string> = {
     score: String(payload.score),
-    player_id: payload.playerId,
+    player_id: playerId,
     play_log: payload.playLog,
-  });
+  };
+  if (playerName.length > 0) params.player_name = playerName;
+  sendGaEvent("game_over", params);
 }
 
 type TwqWindow = {

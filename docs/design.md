@@ -102,16 +102,31 @@ ActionHandler = createGameController(game)
 
 ゲームオーバー時に `game_over`
 イベントへ以下のカスタムディメンジョンを送信する（`src/analytics.ts`,
-`src/main.ts`）。 GA4 で数値パラメータはカスタム指標扱いになるため、3
-項目いずれも **文字列** として送信する。 GA4
+`src/main.ts`）。 GA4 で数値パラメータはカスタム指標扱いになるため、
+各項目はいずれも **文字列** として送信する。 GA4
 管理画面でイベントスコープのカスタムディメンジョンとして登録して利用する。`?e2e=1`
 では送信をスキップする。
 
-| パラメータ  | 内容                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------- |
-| `score`     | 最終スコア                                                                                          |
-| `player_id` | UUIDv7（`npm:uuid` で生成し `localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
-| `play_log`  | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内）                                  |
+GA4 で `player_name` を参照するには、オーナーが GA4 管理画面（「管理」→「データ表示」→
+「カスタム定義」→「カスタムディメンジョンを作成」）で `game_over` イベントの
+イベントスコープのカスタムディメンジョンとして `player_name` を登録する必要がある
+（`score` / `player_id` / `play_log` と同じスコープ）。未登録でもイベント送信自体は
+行われ、`player_name` が GA4 レポートや Data API に表示されないだけである。
+ランキング集計 (`scripts/fetch-ranking.ts`) は `player_name` を参照しないため、
+登録前でも従来どおり動作する。
+
+| パラメータ    | 内容                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `score`       | 最終スコア                                                                                             |
+| `player_id`   | UUIDv7 のみ（`npm:uuid` で生成し `localStorage` の `ochimono:player-id` に永続化；プレイヤーIDの代わり） |
+| `play_log`    | 最終スコアとの整合確認に必要十分なコンパクトなログ（100 文字以内）                                     |
+| `player_name` | プレイヤー名（`normalizePlayerName` で NUL/制御文字を除去し最大 24 文字；匿名時は送信しない）          |
+
+GA4 では NUL 文字 (`\u0000`) を含むイベントパラメータの NUL 以降が保持されないため、
+`localStorage` の `${UUIDv7}\u0000${プレイヤー名}` をそのまま `player_id`
+に送っても名前は届かない。また `play_log` のチェックサム検証は `player_id`
+が純粋な UUIDv7 であることを前提とする。そのため `player_id` は UUIDv7
+のみとし、プレイヤー名は別パラメータ `player_name` として送信する。
 
 `play_log` の形式:
 `v<version>|l<level>|n<clearCount>|s<clearSum>|m<maxClear>|t<ticks>|d<startedAtMs>|k<checksum>`

@@ -376,6 +376,7 @@ export interface GameOverEventParams {
   score?: string | number | null;
   player_id?: string | null;
   play_log?: string | null;
+  player_name?: string | null;
   level?: string | number | null;
 }
 

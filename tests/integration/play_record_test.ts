@@ -119,11 +119,13 @@ Deno.test("integration: GA4 game_over dimensions pass validation for real play",
       score: record.score,
       playerId: record.playerId,
       playLog: encodePlayLog(record),
+      playerName: "@pronahcnuj",
     });
     assert(eventParams);
     for (const value of Object.values(eventParams)) {
       assertEquals(typeof value, "string");
     }
+    assertEquals(eventParams.player_name, "@pronahcnuj");
     assertEquals(
       validateGameOverEvent(eventParams as {
         score?: string;
