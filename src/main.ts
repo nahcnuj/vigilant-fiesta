@@ -495,6 +495,35 @@ function formatRankingSeason(
   return `シーズン: ${toDate(w.start)} 00:00 〜 ${toDate(w.end)} 23:59 (JST)`;
 }
 
+function isRankingAdOverlayVisible(): boolean {
+  return !!rankingAdOverlay && !rankingAdOverlay.hidden &&
+    !rankingAdOverlay.classList.contains("hidden");
+}
+
+function syncPinnedSelfVisibility(): void {
+  if (!highscoreSelfEl) return;
+  const showPinned = isRankingAdOverlayVisible();
+  for (const el of highscoreSelfEl.querySelectorAll<HTMLElement>(
+    "[data-pinned-self='true']",
+  )) {
+    el.hidden = !showPinned;
+    el.style.display = showPinned ? "" : "none";
+  }
+  for (const el of highscoreSelfEl.querySelectorAll<HTMLElement>(
+    "[data-self-heading='true']",
+  )) {
+    // Keep the heading in flow while the pinned row is shown so the shared grid
+    // cell keeps the exact same height when the ad overlay opens or closes.
+    el.style.visibility = showPinned ? "hidden" : "visible";
+  }
+  // Hide the list container when all children are hidden (prevents stray margin).
+  const hasVisible = Array.from(highscoreSelfEl.children).some((child) => {
+    const el = child as HTMLElement;
+    return !el.hidden && el.style.display !== "none";
+  });
+  highscoreSelfEl.style.display = hasVisible ? "" : "none";
+}
+
 function makeRankingItem(entry: RankingViewEntry): HTMLLIElement {
   const li = document.createElement("li");
   li.className = "highscore-item" + (entry.self ? " is-self" : "");
@@ -536,12 +565,32 @@ function renderRanking(
     highscoreListEl.append(makeRankingItem(entry));
   });
 
-  // Show all ranks below top 5 in a scrollable area (no duplicates with top 5).
+  // Show all ranks below top 5 in a scrollable area. When the player is in the
+  // top 5, also pin their row here so it stays visible while the ad overlay
+  // covers the top list (without duplicating rows that are already in rest).
+  // The pinned copy is hidden once the ad overlay is closed, because the top
+  // list becomes visible again.
   if (highscoreSelfEl) {
+    const selfInTop = top.find((e) => e.self);
+    if (selfInTop) {
+      // A heading occupies the same grid cell as the pinned self row. When the
+      // pinned row is hidden (ad closed), the heading takes its place so the
+      // ranking board height never changes.
+      const heading = document.createElement("li");
+      heading.className = "highscore-self-heading";
+      heading.dataset.selfHeading = "true";
+      heading.textContent = rest.length > 0 ? "6位以下" : "";
+      highscoreSelfEl.append(heading);
+      const pinned = makeRankingItem(selfInTop);
+      pinned.dataset.pinnedSelf = "true";
+      highscoreSelfEl.append(pinned);
+    }
     rest.forEach((entry) => {
       highscoreSelfEl.append(makeRankingItem(entry));
     });
   }
+
+  syncPinnedSelfVisibility();
 }
 
 function localRankingView(
@@ -713,6 +762,7 @@ async function endPlay(): Promise<void> {
     rankingAdOverlay.hidden = false;
     rankingAdOverlay.classList.remove("hidden");
   }
+  syncPinnedSelfVisibility();
   requestAdsIn(adResult);
   adWaiter.waitForAdDisplayed(adResult, () => {
     btnRetry.disabled = false;
@@ -735,6 +785,7 @@ if (rankingAdClose && rankingAdOverlay) {
   rankingAdClose.addEventListener("click", () => {
     rankingAdOverlay.hidden = true;
     rankingAdOverlay.classList.add("hidden");
+    syncPinnedSelfVisibility();
   });
 }
 renderRanking(localRankingView());
