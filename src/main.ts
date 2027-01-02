@@ -42,6 +42,7 @@ import {
   type RankingViewEntry,
   type SelfRankingInput,
   selectCurrentWeek,
+  sortRankingViewEntries,
   splitRankingForDisplay,
 } from "./global-ranking.ts";
 import { initControlsCarousel } from "./controls-carousel.ts";
