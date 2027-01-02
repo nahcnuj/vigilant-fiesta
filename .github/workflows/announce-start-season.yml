@@ -31,7 +31,7 @@ jobs:
         id: app_token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ secrets.GITHUBAPP_APP_ID }}
+          app-id: ${{ secrets.GITHUBAPP_CLIENT_ID }}
           private-key: ${{ secrets.GITHUBAPP_PRIVATE_KEY }}
 
       - name: Refresh X Token
