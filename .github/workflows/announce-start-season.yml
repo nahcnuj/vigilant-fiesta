@@ -1,0 +1,52 @@
+name: Announce a new season starts
+
+on:
+  schedule:
+    - cron: "0 9 * * Sun"
+      timezone: Asia/Tokyo
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "本文"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_TEXT: |
+    #MathchThree グローバルランキングの新シーズンが開幕しました！
+    ▼ 挑戦はこちらから ▼
+    https://nahcnuj.work
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    environment: pronahcnuj
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Generate GitHub App Token
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.GITHUBAPP_APP_ID }}
+          private-key: ${{ secrets.GITHUBAPP_PRIVATE_KEY }}
+
+      - name: Refresh X Token
+        id: x_auth
+        uses: ./.github/actions/x-api/v2/oauth2/token
+        with:
+          client_id: ${{ secrets.X_CLIENT_ID }}
+          client_secret: ${{ secrets.X_CLIENT_SECRET }}
+          refresh_token: ${{ secrets.X_REFRESH_TOKEN }}
+          gh_token: ${{ steps.app_token.outputs.token }}
+          environment: pronahcnuj
+
+      - name: Post to X
+        id: x_post
+        uses: ./.github/actions/x-api/v2/tweets
+        with:
+          access_token: ${{ steps.x_auth.outputs.access_token }}
+          text: ${{ inputs.text || env.DEFAULT_TEXT }}
