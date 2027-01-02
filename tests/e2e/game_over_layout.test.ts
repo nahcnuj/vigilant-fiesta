@@ -1,8 +1,9 @@
 // deno-lint-ignore-file
 
-// Behavioral E2E tests for issue #175: the game-over ranking overlay ad must be
-// at least 300x300 CSS px, fully visible (not clipped), and must not cover the
-// final board or other ads on the game screen.
+// Behavioral E2E tests for issue #175 and #199: the game-over ranking overlay ad
+// must be at least 300x300 CSS px, fully visible (not clipped), and must not
+// cover other ads; on PC the result uses the same single-column layout as mobile
+// so switching to game over does not cause a horizontal layout shift.
 if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
   const { chromium } = await import("playwright");
 
@@ -193,6 +194,14 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
       }
       const appEl = document.getElementById("app");
       out.app = appEl ? appEl.getBoundingClientRect().toJSON() : null;
+      const playLayout = document.getElementById("play-layout");
+      out.playLayout = playLayout
+        ? {
+          display: getComputedStyle(playLayout).display,
+          width: playLayout.getBoundingClientRect().width,
+          height: playLayout.getBoundingClientRect().height,
+        }
+        : null;
       const card = document.querySelector(".result-card");
       const wrap = document.querySelector(".ranking-top-wrap");
       const ins = document.querySelector("#ad-result ins");
@@ -327,18 +336,26 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           `${state.card.width} in ${state.viewportWidth}`,
       );
     }
-    // On narrow screens the result card spans the full width and must stay
-    // centered in the available width even when the fitter scales it down.
-    if (state.viewportWidth < 760) {
-      const appCenter = (state.app.left + state.app.right) / 2;
-      const overlayCenter = (state["result-overlay"].left +
-        state["result-overlay"].right) / 2;
-      if (Math.abs(overlayCenter - appCenter) > 2) {
-        throw new Error(
-          `${label}: result overlay must be centered in the available width ` +
-            `(overlay center=${overlayCenter}, app center=${appCenter})`,
-        );
-      }
+    // Issue #199: on every screen the game-over result uses the same
+    // single-column layout as mobile: the duplicate live HUD/board is hidden
+    // and the result card is centered in the available width.
+    if (
+      !state.playLayout || state.playLayout.display !== "none" ||
+      state.playLayout.width > 0 || state.playLayout.height > 0
+    ) {
+      throw new Error(
+        `${label}: game over must hide the duplicate live play layout, got ` +
+          JSON.stringify(state.playLayout),
+      );
+    }
+    const appCenter = (state.app.left + state.app.right) / 2;
+    const overlayCenter = (state["result-overlay"].left +
+      state["result-overlay"].right) / 2;
+    if (Math.abs(overlayCenter - appCenter) > 2) {
+      throw new Error(
+        `${label}: result overlay must be centered in the available width ` +
+          `(overlay center=${overlayCenter}, app center=${appCenter})`,
+      );
     }
     if (!contains(state["ranking-ad-overlay"], state["ad-result"])) {
       throw new Error(`${label}: ranking ad is clipped by its overlay`);
@@ -444,6 +461,99 @@ if ((await Deno.permissions.query({ name: "sys" })).state === "granted") {
           state: "hidden",
           timeout: 5_000,
         });
+        await context.close();
+      });
+    },
+  });
+
+  Deno.test({
+    name:
+      "game over layout: single-column PC result without horizontal layout shift (1920x1032)",
+    sanitizeResources: false,
+    sanitizeOps: false,
+    async fn() {
+      await withServer(4188, async (ORIGIN, browser) => {
+        const context = await browser.newContext({
+          viewport: { width: 1920, height: 1032 },
+        });
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/index.html?e2e=1`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        });
+        await dismissConsentPopup(page);
+        await page.locator("#btn-start").click({ timeout: 15_000 });
+        await page.waitForSelector("#game-container canvas", {
+          timeout: 30_000,
+        });
+        if (await page.locator("#guide-overlay:not([hidden])").count()) {
+          for (
+            const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]
+          ) {
+            await pressKey(page, key);
+          }
+          await page.locator("#guide-overlay").waitFor({
+            state: "hidden",
+            timeout: 5_000,
+          });
+        }
+        const anchor = () =>
+          page.evaluate(() => {
+            const title = document.getElementById("site-title")!;
+            const content = document.getElementById("game-content")!;
+            const titleRect = title.getBoundingClientRect();
+            const contentRect = content.getBoundingClientRect();
+            const transform = getComputedStyle(content).transform;
+            return {
+              titleCenter: (titleRect.left + titleRect.right) / 2,
+              titleTop: titleRect.top,
+              contentCenter: (contentRect.left + contentRect.right) / 2,
+              contentWidth: contentRect.width,
+              scale: transform && transform !== "none"
+                ? Number(transform.match(/matrix\(([^,]+)/)?.[1] ?? 1)
+                : 1,
+            };
+          });
+        const playing = await anchor();
+        const deadline = Date.now() + 60_000;
+        while (Date.now() < deadline) {
+          if (await page.locator("#result-overlay:not([hidden])").count()) {
+            break;
+          }
+          await pressKey(page, "ArrowUp");
+          await sleep(50);
+        }
+        if (!(await page.locator("#result-overlay:not([hidden])").count())) {
+          throw new Error("result overlay not shown");
+        }
+        await sleep(200);
+        await assertGameOverLayout(page, "desktop 1920x1032 single-column");
+        const result = await anchor();
+        if (Math.abs(result.titleCenter - playing.titleCenter) > 3) {
+          throw new Error(
+            `PC game over shifted the title horizontally: playing=${playing.titleCenter}, result=${result.titleCenter}`,
+          );
+        }
+        if (Math.abs(result.contentCenter - playing.contentCenter) > 3) {
+          throw new Error(
+            `PC game over shifted content horizontally: playing=${playing.contentCenter}, result=${result.contentCenter}`,
+          );
+        }
+        if (Math.abs(result.titleTop - playing.titleTop) > 1) {
+          throw new Error(
+            `PC game over shifted the title vertically: playing=${playing.titleTop}, result=${result.titleTop}`,
+          );
+        }
+        if (Math.abs(result.contentWidth - playing.contentWidth) > 3) {
+          throw new Error(
+            `PC game over resized the content column: playing=${playing.contentWidth}, result=${result.contentWidth}`,
+          );
+        }
+        if (Math.abs(result.scale - playing.scale) > 0.01) {
+          throw new Error(
+            `PC game over changed viewport scale: playing=${playing.scale}, result=${result.scale}`,
+          );
+        }
         await context.close();
       });
     },
