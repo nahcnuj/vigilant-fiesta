@@ -10,10 +10,7 @@ import { blockHue, blockLabel, nextPreview } from "./renderer/layout.ts";
 import { blockFillCss } from "./renderer/fill.ts";
 import { audio } from "./audio.ts";
 import { isE2e } from "./e2e.ts";
-import {
-  computeViewportFit,
-  type ViewportFitInput,
-} from "./viewport-fit.ts";
+import { computeViewportFit, type ViewportFitInput } from "./viewport-fit.ts";
 import { createAdWaiter, requestAdsIn } from "./ads.ts";
 import {
   sendGameOverEvent,
@@ -31,17 +28,20 @@ import {
   PlayRecordBuilder,
   setStoredPlayerName,
 } from "./play-record.ts";
-import { formatJstDateTime, getWeekWindowContaining } from "../scripts/fetch-ranking.ts";
+import {
+  formatJstDateTime,
+  getWeekWindowContaining,
+} from "../scripts/fetch-ranking.ts";
 import {
   buildGlobalRankingView,
-  type GlobalRankingFile,
   formatRankingName,
   formatRankingScore,
+  type GlobalRankingFile,
   isAnonymousDisplay,
   parseRankingFile,
   type RankingViewEntry,
-  type SelfRankingInput,
   selectCurrentWeek,
+  type SelfRankingInput,
   sortRankingViewEntries,
   splitRankingForDisplay,
 } from "./global-ranking.ts";
@@ -70,12 +70,16 @@ const resultBoardImg = document.getElementById("result-board") as
   | HTMLImageElement
   | null;
 const resultOverlay = document.getElementById("result-overlay")!;
-const playerNameTitleInput = document.getElementById("player-name-title") as HTMLInputElement | null;
+const playerNameTitleInput = document.getElementById("player-name-title") as
+  | HTMLInputElement
+  | null;
 const highscoreListEl = document.getElementById("highscore-list");
 const highscoreSelfEl = document.getElementById("highscore-self");
 const rankingSeasonEl = document.getElementById("ranking-season");
 const rankingAdOverlay = document.getElementById("ranking-ad-overlay");
-const rankingAdClose = document.getElementById("ranking-ad-close") as HTMLButtonElement | null;
+const rankingAdClose = document.getElementById("ranking-ad-close") as
+  | HTMLButtonElement
+  | null;
 const nextPivotEl = document.getElementById("next-pivot")!;
 const nextSecondaryEl = document.getElementById("next-secondary")!;
 const btnStart = document.getElementById("btn-start")!;
@@ -148,7 +152,8 @@ function fitGameToViewport(): void {
   // overflow it on very narrow phones (the 300px ad needs 316px minimum plus
   // card padding). Measure scrollWidth too so the fitter scales the real width
   // instead of letting the layout viewport expand and zoom the whole page out.
-  const naturalW = Math.max(rect.width, content.offsetWidth, content.scrollWidth) ||
+  const naturalW =
+    Math.max(rect.width, content.offsetWidth, content.scrollWidth) ||
     getAppContentWidth();
   const naturalH = rect.height || content.offsetHeight || 1;
   const baseTop = rect.top;
@@ -158,7 +163,9 @@ function fitGameToViewport(): void {
   const resultShown = screens.playing.classList.contains("result-shown");
   const ad = resultShown ? document.getElementById("ad-result") : null;
   const adBottom = ad ? ad.getBoundingClientRect().bottom : 0;
-  const visibleOffset = ad && adBottom > baseTop ? adBottom - baseTop : naturalH;
+  const visibleOffset = ad && adBottom > baseTop
+    ? adBottom - baseTop
+    : naturalH;
 
   const measureFooter = () => {
     const vh = getViewportHeight();
@@ -715,8 +722,14 @@ async function endPlay(): Promise<void> {
 paintRuleExample();
 syncPlayerNameInput();
 if (playerNameTitleInput) {
-  playerNameTitleInput.addEventListener("change", () => commitPlayerName(playerNameTitleInput));
-  playerNameTitleInput.addEventListener("blur", () => commitPlayerName(playerNameTitleInput));
+  playerNameTitleInput.addEventListener(
+    "change",
+    () => commitPlayerName(playerNameTitleInput),
+  );
+  playerNameTitleInput.addEventListener(
+    "blur",
+    () => commitPlayerName(playerNameTitleInput),
+  );
 }
 if (rankingAdClose && rankingAdOverlay) {
   rankingAdClose.addEventListener("click", () => {

@@ -198,14 +198,13 @@ Deno.test("formatRankingName calls self あなた only when anonymous, others An
   assertNotEquals(formatRankingName({ name: "", self: true }), "Anonymous");
 });
 
-
 Deno.test("splitRankingForDisplay shows top 5 and keeps rest below without duplication", () => {
   const entries: RankingViewEntry[] = Array.from({ length: 11 }, (_, i) => ({
     rank: i + 1,
     playerId: `p${i + 1}`,
     name: `P${i + 1}`,
     score: 100 - i,
-    playedAt: `2026/12/28 10:0${Math.min(i,9)}:00`,
+    playedAt: `2026/12/28 10:0${Math.min(i, 9)}:00`,
     level: 1,
     self: i === 9,
   }));
