@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
   # Periodically refresh public/ranking.json from GA4 and redeploy Pages.
   schedule:
-    - cron: "58 */4 * * *"
+    - cron: "59 3/4 * * *"
+      timezone: Asia/Tokyo
 
 permissions:
   actions: read

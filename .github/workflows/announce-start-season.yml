@@ -2,7 +2,7 @@ name: Announce a new season starts
 
 on:
   schedule:
-    - cron: "0 9 * * Sun"
+    - cron: "59 23 * * Sat"
       timezone: Asia/Tokyo
   workflow_dispatch:
     inputs:
